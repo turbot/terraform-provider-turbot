@@ -39,6 +39,16 @@ func guardrailSettingSchema() *schema.Resource {
 	return &schema.Resource{Schema: fields}
 }
 
+// The Guardrails API takes at most this many resource types on one guardrail.
+const guardrailMaxResourceTypes = 100
+
+func validateGuardrailResourceType(value interface{}, key string) ([]string, []error) {
+	if uri, _ := value.(string); strings.TrimSpace(uri) == "" {
+		return nil, []error{fmt.Errorf("%s: a resource type URI cannot be empty", key)}
+	}
+	return nil, nil
+}
+
 func resourceTurbotGuardrail() *schema.Resource {
 	return &schema.Resource{
 		Create:        resourceTurbotGuardrailCreate,
@@ -109,6 +119,15 @@ func resourceTurbotGuardrail() *schema.Resource {
 				Optional:      true,
 				ConflictsWith: []string{"resource_filter"},
 			},
+			"resource_types": {
+				Type:     schema.TypeSet,
+				Optional: true,
+				MaxItems: guardrailMaxResourceTypes,
+				Elem: &schema.Schema{
+					Type:         schema.TypeString,
+					ValidateFunc: validateGuardrailResourceType,
+				},
+			},
 			"setting": {
 				Type:     schema.TypeSet,
 				Optional: true,
@@ -121,6 +140,9 @@ func resourceTurbotGuardrail() *schema.Resource {
 func resourceTurbotGuardrailCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 
+	if err := requireResourceTypesSupport(d, client); err != nil {
+		return err
+	}
 	guardrailType, err := client.ReadGuardrailType(d.Get("type").(string))
 	if err != nil {
 		return err
@@ -155,6 +177,11 @@ func resourceTurbotGuardrailRead(d *schema.ResourceData, meta interface{}) error
 func resourceTurbotGuardrailUpdate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 
+	if d.HasChange("resource_types") {
+		if err := requireResourceTypesSupport(d, client); err != nil {
+			return err
+		}
+	}
 	var guardrailType *apiClient.GuardrailType
 	if d.HasChange("setting") {
 		var err error
@@ -209,6 +236,9 @@ func resourceTurbotGuardrailCustomizeDiff(d *schema.ResourceDiff, meta interface
 			seen[name] = true
 		}
 	}
+	if err := checkResourceTypesSupport(d, meta); err != nil {
+		return err
+	}
 	if d.Id() == "" {
 		return nil
 	}
@@ -234,6 +264,72 @@ func resourceTurbotGuardrailCustomizeDiff(d *schema.ResourceDiff, meta interface
 	return nil
 }
 
+// resourceTypesError is what a plan or apply says on a server that cannot limit a guardrail to
+// resource types.
+func resourceTypesError() error {
+	return fmt.Errorf("resource_types is not supported: this Guardrails server's API cannot limit a guardrail to chosen resource types (it needs a newer Guardrails). Remove resource_types, and the guardrail covers every type its guardrail type covers")
+}
+
+// checkResourceTypesSupport refuses resource_types at plan on a server whose API has none. It asks
+// the server only when the argument is set, so a configuration without it makes no extra request
+// and plans as before. An argument whose value is not yet known counts as set. With no client (a
+// plan made without one) it passes, and apply checks again.
+func checkResourceTypesSupport(d *schema.ResourceDiff, meta interface{}) error {
+	client, ok := meta.(*apiClient.Client)
+	if !ok || client == nil {
+		return nil
+	}
+	if d.NewValueKnown("resource_types") && resourceTypesSet(d.Get("resource_types")).Len() == 0 {
+		return nil
+	}
+	supported, err := client.GuardrailSupportsResourceTypes()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return resourceTypesError()
+	}
+	return nil
+}
+
+// requireResourceTypesSupport is the same refusal at apply, for a guardrail that is made or has its
+// resource types changed. Emptying resource_types needs no support: nothing is sent.
+func requireResourceTypesSupport(d *schema.ResourceData, client *apiClient.Client) error {
+	if resourceTypesSet(d.Get("resource_types")).Len() == 0 {
+		return nil
+	}
+	supported, err := client.GuardrailSupportsResourceTypes()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return resourceTypesError()
+	}
+	return nil
+}
+
+func resourceTypesSet(value interface{}) *schema.Set {
+	if set, ok := value.(*schema.Set); ok && set != nil {
+		return set
+	}
+	return schema.NewSet(schema.HashString, nil)
+}
+
+// guardrailResourceTypeList is the configured resource types, sorted, so the same set always makes
+// the same request.
+func guardrailResourceTypeList(value interface{}) []interface{} {
+	var types []string
+	for _, item := range resourceTypesSet(value).List() {
+		types = append(types, item.(string))
+	}
+	sort.Strings(types)
+	list := make([]interface{}, 0, len(types))
+	for _, uri := range types {
+		list = append(list, uri)
+	}
+	return list
+}
+
 func guardrailCreateInput(d *schema.ResourceData, guardrailType *apiClient.GuardrailType) (map[string]interface{}, error) {
 	input := map[string]interface{}{
 		"type":  d.Get("type"),
@@ -257,6 +353,9 @@ func guardrailCreateInput(d *schema.ResourceData, guardrailType *apiClient.Guard
 	}
 	if tags := d.Get("tags").(map[string]interface{}); len(tags) > 0 {
 		input["tags"] = tags
+	}
+	if types := guardrailResourceTypeList(d.Get("resource_types")); len(types) > 0 {
+		input["resourceTypes"] = types
 	}
 	if action := d.Get("action").([]interface{}); len(action) > 0 {
 		actionInput, err := guardrailActionInput(action[0].(map[string]interface{}))
@@ -339,6 +438,11 @@ func guardrailUpdateInput(d *schema.ResourceData, guardrailType *apiClient.Guard
 			input["accountFilterId"] = filterId
 		}
 	}
+	if d.HasChange("resource_types") {
+		// A list replaces the choice, and an empty one goes back to every type. Leaving it out would
+		// change nothing, so removing the argument sends an empty list, never nothing.
+		input["resourceTypes"] = guardrailResourceTypeList(d.Get("resource_types"))
+	}
 	if d.HasChange("resource_filter") || d.HasChange("resource_filter_id") {
 		if filterId := d.Get("resource_filter_id").(string); filterId != "" {
 			input["resourceFilterId"] = filterId
@@ -402,6 +506,9 @@ func setGuardrailState(d *schema.ResourceData, guardrail *apiClient.Guardrail) e
 	d.Set("resource_filter_id", guardrail.ResourceFilterId)
 	d.Set("tags", guardrail.Turbot.Tags)
 	d.Set("akas", guardrail.Turbot.Akas)
+	if err := d.Set("resource_types", guardrail.ResourceTypes()); err != nil {
+		return err
+	}
 
 	priorBlocks := guardrailSettingBlocks(d.Get("setting"))
 	var priorAction map[string]interface{}

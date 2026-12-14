@@ -589,8 +589,12 @@ type Guardrail struct {
 	AccountFilterId  string
 	ResourceFilter   string
 	ResourceFilterId string
-	Type             *GuardrailType
-	Settings         struct {
+	// Data is the guardrail's own data: `resourceTypes` is the list of resource types it is limited
+	// to, absent or null when it covers every type. It is read only from a server whose API has
+	// resource types.
+	Data     map[string]interface{}
+	Type     *GuardrailType
+	Settings struct {
 		Items []GuardrailSetting
 	}
 }

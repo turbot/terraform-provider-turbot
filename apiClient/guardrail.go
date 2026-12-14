@@ -3,6 +3,7 @@ package apiClient
 import (
 	"errors"
 	"fmt"
+	"sort"
 )
 
 var ErrGuardrailNotFound = errors.New("guardrail not found")
@@ -29,7 +30,15 @@ func (client *Client) CreateGuardrail(input map[string]interface{}) (string, err
 func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 	responseData := &GuardrailResponse{}
 
-	if err := client.doRequest(readGuardrailQuery(), map[string]interface{}{"id": id}, responseData); err != nil {
+	query := readGuardrailQuery()
+	supported, err := client.GuardrailSupportsResourceTypes()
+	if err != nil {
+		return nil, fmt.Errorf("error reading guardrail: %s", err.Error())
+	}
+	if supported {
+		query = readGuardrailWithDataQuery()
+	}
+	if err := client.doRequest(query, map[string]interface{}{"id": id}, responseData); err != nil {
 		return nil, fmt.Errorf("error reading guardrail: %s", err.Error())
 	}
 	guardrail := responseData.Guardrail
@@ -37,6 +46,34 @@ func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 		return nil, fmt.Errorf("%w: %s", ErrGuardrailNotFound, id)
 	}
 	return guardrail, nil
+}
+
+// ResourceTypes is the resource types the guardrail is limited to, sorted. It is empty
+// when the guardrail covers every type, which the API reports as no `resourceTypes` in `data`, or
+// as a null one.
+func (guardrail *Guardrail) ResourceTypes() []string {
+	types := []string{}
+	list, _ := guardrail.Data["resourceTypes"].([]interface{})
+	for _, item := range list {
+		if uri, ok := item.(string); ok && uri != "" {
+			types = append(types, uri)
+		}
+	}
+	sort.Strings(types)
+	return types
+}
+
+// GuardrailSupportsResourceTypes reports whether the server's guardrail API can limit a guardrail
+// to chosen resource types: both the create and the update input take `resourceTypes`. Guardrails
+// 5.61 does not. It is asked of the server once per provider run.
+func (client *Client) GuardrailSupportsResourceTypes() (bool, error) {
+	for _, inputType := range []string{"CreateGuardrailInput", "UpdateGuardrailInput"} {
+		has, err := client.HasInputField(inputType, "resourceTypes")
+		if err != nil || !has {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func (client *Client) ReadGuardrailType(uri string) (*GuardrailType, error) {
