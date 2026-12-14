@@ -293,7 +293,8 @@ func checkResourceTypesSupport(d *schema.ResourceDiff, meta interface{}) error {
 }
 
 // requireResourceTypesSupport is the same refusal at apply, for a guardrail that is made or has its
-// resource types changed. Emptying resource_types needs no support: nothing is sent.
+// resource types changed. An empty set needs no check: it means every type, and a server without
+// resource types holds nothing else, so a change to empty can only come from a server that has them.
 func requireResourceTypesSupport(d *schema.ResourceData, client *apiClient.Client) error {
 	if resourceTypesSet(d.Get("resource_types")).Len() == 0 {
 		return nil
