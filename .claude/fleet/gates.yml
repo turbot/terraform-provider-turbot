@@ -1,0 +1,177 @@
+# The gate manifest: turbot/terraform-provider-turbot
+#
+# What a change must run and show before a fleet run's PR counts as done. A run reads this
+# through `fleet gates owed`: it matches the changed files to the kinds below and owes every
+# check and proof of each kind it matches.
+#
+# This is the Terraform provider for Turbot Guardrails: Go, with its dependencies vendored. Its
+# acceptance tests create and delete real resources in a live Guardrails workspace, with
+# whatever credentials the machine holds, so no check runs them and no run may. The checks are
+# the unit side only. They need no secret. `test` and `race` run with TF_ACC empty, so every
+# acceptance test skips, and with the provider's credential sources blanked, so a test that
+# builds a client from the machine's own credentials fails rather than reach a workspace.
+# Each check passed on a clean checkout of master when it was added.
+#
+# The checks call go, not make. Bare `make` installs the build into the user's Terraform plugin
+# folder and `make testacc` is the acceptance suite, so `make` is in never_run whole. Each
+# check runs what the make target CI uses runs:
+#   fmt = make fmtcheck    vet = make vet    test = make test    race = make race
+#
+# Left out, and why:
+#   - the acceptance tests (make testacc): they need a live workspace and its credentials.
+#     Proving a resource against a workspace stays a person's.
+#   - make errcheck: it installs its tool with `go get -u` when the machine lacks it, and CI
+#     does not run it.
+#   - make website and website-test: they clone another repo into GOPATH and run its makefile,
+#     and CI does not run them.
+#   - make vendor-status: it calls govendor, and the repo vendors with go modules.
+#   - a release build: goreleaser signs and publishes.
+#   - shellcheck below error level in scripts/ and build.sh (SC2086, SC2046, SC2006).
+
+never_run:                  # a run must never execute these: each reaches a live workspace, publishes, or rewrites the user's own setup
+  # make, whole. Bare `make`, `make build` and `make install` write the provider binary into
+  # the user's Terraform plugin folder, `make uninstall` deletes it from there, `make testacc`
+  # runs the acceptance suite against a live workspace, and `make website` clones and builds
+  # another repo. The checks below run the safe targets' commands without it.
+  - make
+  - ./build.sh              # `make build`, then `terraform init`
+  - sh build.sh
+  - sh ./build.sh
+  - bash build.sh
+  - bash ./build.sh
+  # TF_ACC turns the acceptance tests on. A leading `TF_ACC=1` on a command cannot be matched
+  # here, so it is said in words: never set TF_ACC, in any form.
+  - export TF_ACC*
+  - env TF_ACC*
+  # Any plan, apply, import, refresh or destroy with this provider reads or changes a real
+  # Guardrails workspace with the machine's credentials. No check needs Terraform.
+  - terraform
+  - turbot                  # the Guardrails CLI uploads mods to a workspace, the test mod under testData among them
+  - goreleaser              # builds, signs and publishes a release
+  # A pushed `v*` tag starts release.yml, which publishes the provider for the Terraform
+  # Registry to pick up. A release, and a tag, is a person's.
+  - gh release
+  - git push --tags
+  - git push --follow-tags
+  - git push origin --tags
+  - git push origin --follow-tags
+  - git push origin v*
+  - git push origin tag
+  - git push origin refs/tags/*
+  - scripts/generate-dev-*  # overwrites the user's ~/.terraformrc
+  - ./scripts/generate-dev-*
+  - sh scripts/generate-dev-*
+  - sh ./scripts/generate-dev-*
+  - bash scripts/generate-dev-*
+  - bash ./scripts/generate-dev-*
+  - scripts/gogetcookie*    # writes ~/.gitcookies and points the user's global git config at it
+  - ./scripts/gogetcookie*
+  - sh scripts/gogetcookie*
+  - sh ./scripts/gogetcookie*
+  - bash scripts/gogetcookie*
+  - bash ./scripts/gogetcookie*
+
+needs:                      # the linters two checks call. A machine without one records the check
+  actionlint: {probe: "command -v actionlint"}   # unmet and stops, never red
+  shellcheck: {probe: "command -v shellcheck"}
+
+checks:
+  # Every Go file outside vendor/ is gofmt-clean. The script only lists files: it rewrites none.
+  fmt:
+    run: "bash scripts/gofmtcheck.sh"
+    inputs: ["**/*.go", "scripts/gofmtcheck.sh"]
+    cost: 1
+
+  # The provider and its tests compile against the vendored tree, and go vet finds nothing.
+  # -mod=vendor also fails a vendor/ that go.mod no longer matches.
+  vet:
+    run: "GOFLAGS=-mod=vendor go vet ./..."
+    inputs: ["**/*.go", "go.mod", "go.sum", "vendor/**"]
+    cost: 2
+
+  # The unit tests. TF_ACC is empty, so each acceptance test skips, and the provider's four
+  # credential sources are blanked (see the top of this file).
+  test:
+    run: "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test ./... -timeout=30s -parallel=4"
+    inputs: ["**/*.go", "go.mod", "go.sum", "vendor/**"]
+    cost: 2
+
+  # The same tests under the race detector. The provider serialises its own writes (a keyed
+  # mutex, a sync.Map), and a race there is a bug a user would meet.
+  race:
+    run: "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test -race -timeout=120s ./..."
+    inputs: ["**/*.go", "go.mod", "go.sum", "vendor/**"]
+    cost: 3
+
+  # The workflows, live and parked, are valid: syntax, expressions, job and step keys, and the
+  # shell in their `run:` blocks.
+  workflows:
+    run: "find .github/workflows .github/pending -name '*.y*ml' 2>/dev/null | xargs actionlint"
+    needs: [actionlint]
+    inputs: [".github/workflows/**", ".github/pending/**", ".github/actionlint.y*ml"]
+    cost: 1
+
+  # The shell scripts parse. Nothing is run.
+  scripts:
+    run: "shellcheck -S error scripts/*.sh build.sh"
+    needs: [shellcheck]
+    inputs: ["scripts/*.sh", "build.sh"]
+    cost: 1
+
+kinds:
+  # The provider: its resources and data sources, the API client, and the helpers. A change
+  # here cites a unit test, and says in the PR what is still to prove against a workspace.
+  provider:
+    paths: ["main.go", "turbot/**", "apiClient/**", "helpers/**", "errors/**"]
+    checks: [fmt, vet, test, race]
+    show: [test]
+    blocks: true
+
+  # What the provider is built from. Its proof is that it still builds and its tests pass.
+  dependencies:
+    paths: ["go.mod", "go.sum", "vendor/**"]
+    checks: [vet, test, race]
+    show: [output]
+    failfirst: none
+
+  # `.github/*/*.yml` is the live workflows and a copy parked in .github/pending/ until a person
+  # moves it: a run's token cannot push a workflow.
+  workflow:
+    paths: [".github/*/*.yml"]
+    checks: [workflows]
+    show: [output]
+    failfirst: none
+
+  scripts:
+    paths: ["scripts/**", "build.sh", "GNUmakefile"]
+    checks: [scripts, fmt]
+    show: [output]
+    failfirst: none
+
+  # The registry's pages for each resource and data source, and the repo's own prose. The
+  # Terraform Registry renders website/docs when a release is published: nothing here serves
+  # them, so there is no surface to take a picture of.
+  docs:
+    paths: ["**/*.md", "website/**", ".github/ISSUE_TEMPLATE.md", ".gitignore", "LICENSE"]
+    show: [none]
+    failfirst: none
+
+  # The test mod the acceptance tests expect in the workspace. A person uploads it.
+  acceptance-fixture:
+    paths: ["testData/**"]
+    show: [none]
+    failfirst: none
+
+  # What a release is built, signed and published with, and two CI configs no service reads
+  # any more. No check reads them. A person merges a change to the release config
+  # (fleet.json, merge.cannotChange).
+  release-config:
+    paths: [".goreleaser.yml", ".hashibot.hcl", ".travis.yml"]
+    show: [none]
+    failfirst: none
+
+  # Anything no kind above claims.
+  other:
+    checks: [fmt, vet, test, workflows, scripts]
+    show: [output]
+    failfirst: none
