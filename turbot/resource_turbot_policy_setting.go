@@ -64,9 +64,10 @@ func resourceTurbotPolicySetting() *schema.Resource {
 				Computed: true,
 			},
 			"precedence": {
-				Type:     schema.TypeString,
-				Optional: true,
-				Default:  "REQUIRED",
+				Type:         schema.TypeString,
+				Optional:     true,
+				Default:      "REQUIRED",
+				ValidateFunc: validatePolicySettingPrecedence,
 			},
 			"template": {
 				Type:     schema.TypeString,
@@ -300,6 +301,18 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 	d.Set("valid_to_timestamp", policySetting.ValidToTimestamp)
 	d.Set("type", policySetting.Type.Uri)
 	return nil
+}
+
+// validatePolicySettingPrecedence accepts the two values of Guardrails' PolicySettingPrecedence
+// enum. The API rejects anything else, including lowercase spellings, when it creates the setting,
+// so catch it at plan time instead.
+func validatePolicySettingPrecedence(v interface{}, k string) ([]string, []error) {
+	switch s := v.(string); s {
+	case "REQUIRED", "RECOMMENDED":
+		return nil, nil
+	default:
+		return nil, []error{fmt.Errorf("%q must be REQUIRED or RECOMMENDED, got %q", k, s)}
+	}
 }
 
 func setValueFromValueSource(valueSource string, d *schema.ResourceData) {
