@@ -8,7 +8,7 @@ import (
 )
 
 // properties which must be passed to a create/update call
-var smartFolderProperties = []interface{}{"title", "description", "parent", "filter"}
+var smartFolderProperties = []interface{}{"title", "description", "parent", "filter", "akas"}
 
 func getSmartFolderUpdateProperties() []interface{} {
 	excludedProperties := []string{"parent"}
@@ -29,10 +29,11 @@ func resourceTurbotSmartFolder() *schema.Resource {
 			//aka of the parent resource
 			"parent": {
 				Type:     schema.TypeString,
-				Required: true,
+				Optional: true,
 				// when doing a diff, the state file will contain the id of the parent but the config contains the aka,
 				// so we need custom diff code
 				DiffSuppressFunc: suppressIfAkaMatches("parent_akas"),
+				Default:          "tmod:@turbot/turbot#/",
 			},
 			//when doing a read, fetch the parent akas to use in suppressIfAkaMatches
 			"parent_akas": {
@@ -53,6 +54,14 @@ func resourceTurbotSmartFolder() *schema.Resource {
 			"filter": {
 				Type:     schema.TypeString,
 				Optional: true,
+			},
+			"akas": {
+				Type:     schema.TypeList,
+				Optional: true,
+				Elem: &schema.Schema{
+					Type: schema.TypeString,
+				},
+				DiffSuppressFunc: suppressIfAkaRemoved(),
 			},
 		},
 	}
@@ -122,6 +131,7 @@ func resourceTurbotSmartFolderRead(d *schema.ResourceData, meta interface{}) err
 	d.Set("parent", smartFolder.Parent)
 	d.Set("title", smartFolder.Title)
 	d.Set("description", smartFolder.Description)
+	d.Set("akas", smartFolder.Turbot.Akas)
 
 	return nil
 }

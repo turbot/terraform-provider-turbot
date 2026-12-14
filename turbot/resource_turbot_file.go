@@ -2,6 +2,7 @@ package turbot
 
 import (
 	"fmt"
+
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 	"github.com/turbot/terraform-provider-turbot/errors"
@@ -152,12 +153,25 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	input["data"], err = buildInputDataMap(d)
+	input["data"], err = helpers.JsonStringToMap(d.Get("content").(string))
 	if err != nil {
 		return err
 	}
 	input["id"] = id
-	turbotMetadata, err := client.UpdateResource(input)
+
+	// Check if parent actually changed
+	oldParent, newParent := d.GetChange("parent")
+	if oldParent != newParent {
+		// Only update parent if it actually changed
+		if err := updateParent(client, id, newParent.(string)); err != nil {
+			return err
+		}
+	}
+
+	// Delete `parent` from input because the putResource mutation does not expect `parent` in the input
+	delete(input, "parent")
+
+	turbotMetadata, err := client.PutResource(input)
 	if err != nil {
 		return err
 	}
@@ -194,6 +208,19 @@ func resourceTurbotFileImport(d *schema.ResourceData, meta interface{}) ([]*sche
 	return []*schema.ResourceData{d}, nil
 }
 
+// Helper function for parent updates
+func updateParent(client *apiClient.Client, id, parent string) error {
+	_, err := client.UpdateResource(map[string]interface{}{
+		"id":     id,
+		"parent": parent,
+		"data":   map[string]interface{}{},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to update parent: %w", err)
+	}
+	return nil
+}
+
 func buildFileInput(d *schema.ResourceData, properties []interface{}) (map[string]interface{}, error) {
 	// initialize empty input map
 	var err error
@@ -226,30 +253,4 @@ func buildInputMetadataMap(d *schema.ResourceData) map[string]interface{} {
 		metadataMap["description"] = new
 	}
 	return metadataMap
-}
-
-// build the data field of the mutation input from content attribute
-// any property which should be removed must be explicitly set to null in the mutation input
-func buildInputDataMap(d *schema.ResourceData) (map[string]interface{}, error) {
-	var oldContent, newContent map[string]interface{}
-	var err error
-	// fetch old(state-file) and new(config) content
-	if old, new := d.GetChange("content"); old != nil {
-		if oldContent, err = helpers.JsonStringToMap(old.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal content: \n%s\nerror: %s", old.(string), err.Error())
-		}
-		if newContent, err = helpers.JsonStringToMap(new.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal content: \n%s\nerror: %s", new.(string), err.Error())
-		}
-		// extract keys from old content not in new
-		excludeContentProperties := helpers.GetOldMapProperties(oldContent, newContent)
-		for _, key := range excludeContentProperties {
-			// set keys of old content to `nil` in new content
-			// any property which doesn't exist in config is set to nil
-			if _, ok := oldContent[key.(string)]; ok {
-				newContent[key.(string)] = nil
-			}
-		}
-	}
-	return newContent, nil
 }

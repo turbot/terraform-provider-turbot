@@ -2,10 +2,11 @@ package apiClient
 
 import (
 	"fmt"
-	"github.com/stretchr/testify/assert"
 	"log"
 	"os"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestCredentialsPrecedence(t *testing.T) {
@@ -22,13 +23,11 @@ func TestCredentialsPrecedence(t *testing.T) {
 		{
 			"Config has credentials",
 			ClientConfig{
-				ClientCredentials{
+				Credentials: ClientCredentials{
 					"xxbd857-XXXX-XXXX-XXXX-xxxxx039ff1x",
 					"36xxb4f-XXXX-XXXX-XXXX-c91f44axx4f6",
 					"https://example.com/",
 				},
-				"",
-				"",
 			},
 			expected{
 				true,
@@ -63,13 +62,11 @@ func TestCredentialsPrecedence(t *testing.T) {
 		{
 			"Empty Config",
 			ClientConfig{
-				ClientCredentials{
+				Credentials: ClientCredentials{
 					"",
 					"",
 					"",
 				},
-				"",
-				"",
 			},
 			expected{
 				true,
@@ -85,7 +82,7 @@ func TestCredentialsPrecedence(t *testing.T) {
 		log.Println(test.name)
 		credentials, _ := GetCredentials(test.Config)
 		if !CredentialsSet(credentials) {
-			fmt.Sprintf(`In order to successfully execute TF calls, credentials must me set`)
+			fmt.Printf(`In order to successfully execute TF calls, credentials must me set`)
 		} else {
 			assert.Equal(t, test.expected.result, CredentialsSet(credentials))
 			assert.ObjectsAreEqual(test.expected.Creds, credentials)

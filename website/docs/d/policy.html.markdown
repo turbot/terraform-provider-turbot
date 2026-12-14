@@ -47,7 +47,7 @@ resource "turbot_policy_setting" "test_policy" {
   resource      = "turbot_folder.parent.id"
   type          = "tmod:@turbot/aws-s3#/policy/types/bucketVersioning"
   value         = "data.turbot_policy_value.example.value"
-  precedence    = "must"
+  precedence    = "RECOMMENDED"
 }
 ```
 

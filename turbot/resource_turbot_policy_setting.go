@@ -2,6 +2,7 @@ package turbot
 
 import (
 	"fmt"
+
 	"github.com/go-yaml/yaml"
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
@@ -50,8 +51,9 @@ func resourceTurbotPolicySetting() *schema.Resource {
 				DiffSuppressFunc: suppressIfEncryptedOrValueSourceMatches,
 			},
 			"value_source": {
-				Type:     schema.TypeString,
-				Computed: true,
+				Type:      schema.TypeString,
+				Computed:  true,
+				Sensitive: true,
 			},
 			"value_key_fingerprint": {
 				Type:     schema.TypeString,
@@ -62,9 +64,10 @@ func resourceTurbotPolicySetting() *schema.Resource {
 				Computed: true,
 			},
 			"precedence": {
-				Type:     schema.TypeString,
-				Optional: true,
-				Default:  "REQUIRED",
+				Type:         schema.TypeString,
+				Optional:     true,
+				Default:      "REQUIRED",
+				ValidateFunc: validatePolicySettingPrecedence,
 			},
 			"template": {
 				Type:     schema.TypeString,
@@ -121,7 +124,16 @@ func resourceTurbotPolicySettingCreate(d *schema.ResourceData, meta interface{})
 	policyTypeUri := d.Get("type").(string)
 	resourceAka := d.Get("resource").(string)
 
-	// first check if the folder exists - search by parent and foldere title
+	// check if the policy type is installed -- is the mod installed?
+	policyType, err := client.FindPolicyType(policyTypeUri)
+	if err != nil {
+		return err
+	}
+	if policyType.ModUri == "" {
+		return fmt.Errorf("policy type %s not found. Is the mod installed?", policyTypeUri)
+	}
+
+	// check if the folder exists - search by parent and folder title
 	existingSetting, err := client.FindPolicySetting(policyTypeUri, resourceAka)
 	if err != nil {
 		return err
@@ -289,6 +301,18 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 	d.Set("valid_to_timestamp", policySetting.ValidToTimestamp)
 	d.Set("type", policySetting.Type.Uri)
 	return nil
+}
+
+// validatePolicySettingPrecedence accepts the two values of Guardrails' PolicySettingPrecedence
+// enum. The API rejects anything else, including lowercase spellings, when it creates the setting,
+// so catch it at plan time instead.
+func validatePolicySettingPrecedence(v interface{}, k string) ([]string, []error) {
+	switch s := v.(string); s {
+	case "REQUIRED", "RECOMMENDED":
+		return nil, nil
+	default:
+		return nil, []error{fmt.Errorf("%q must be REQUIRED or RECOMMENDED, got %q", k, s)}
+	}
 }
 
 func setValueFromValueSource(valueSource string, d *schema.ResourceData) {
