@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -62,19 +63,21 @@ func (s *testGuardrailServer) answer(request testGuardrailRequest) string {
 		return `{"data":{"type":{"inputFields":[{"name":"title"}]}}}`
 	case strings.Contains(request.Query, "createGuardrail"):
 		return `{"data":{"guardrail":{"turbot":{"id":"401101108545745"}}}}`
+	case strings.Contains(request.Query, "deleteGuardrail"):
+		return `{"data":{"guardrail":{"turbot":{"id":"401101108545745"}}}}`
 	case strings.Contains(request.Query, "updateGuardrail"):
 		return `{"data":{"guardrail":{"turbot":{"id":"401101108545745"}}}}`
 	case strings.Contains(request.Query, "guardrailType("):
 		return `{"data":{"guardrailType":{"uri":"` + testGuardrailEncryptionType + `","policyTypes":{"items":[]}}}}`
 	}
-	data := ""
-	if strings.Contains(request.Query, "\n\t\tdata\n") {
-		data = `,"data":` + s.data
+	data := s.data
+	if data == "" {
+		data = "null"
 	}
 	return `{"data":{"guardrail":{"title":"tf-acc-unit","accountFilter":"title:tf-acc-no-such-account","resourceFilter":"$.Name:tf-acc-no-such-bucket",` +
 		`"type":{"uri":"` + testGuardrailEncryptionType + `","policyTypes":{"items":[]}},` +
 		`"settings":{"items":[{"type":{"uri":"tmod:@turbot/aws-s3#/policy/types/bucketEncryptionAtRestGuardrailMode"},"value":"Check","valueSource":"Check\n","isCalculated":false,"template":null,"templateInput":null}]},` +
-		`"turbot":{"id":"401101108545745","akas":null,"tags":{}}` + data + `}}}`
+		`"turbot":{"id":"401101108545745","akas":null,"tags":{}},"data":` + data + `}}}`
 }
 
 // sent is the input of the one request that ran the mutation, or nil.
@@ -85,6 +88,52 @@ func (s *testGuardrailServer) sent(mutation string) map[string]interface{} {
 		if strings.Contains(request.Query, mutation) {
 			input, _ := request.Variables["input"].(map[string]interface{})
 			return input
+		}
+	}
+	return nil
+}
+
+var mutationName = regexp.MustCompile(`^\s*mutation (\w+)`)
+
+// mutations is the operation name of each write the server was sent, in order.
+func (s *testGuardrailServer) mutations() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var names []string
+	for _, request := range s.requests {
+		if match := mutationName.FindStringSubmatch(request.Query); match != nil {
+			names = append(names, match[1])
+		}
+	}
+	return names
+}
+
+// requireOwnMutations fails when the guardrail was written any way but through its own mutations:
+// the generic resource mutations are not used for this type, on any path.
+func (s *testGuardrailServer) requireOwnMutations(t *testing.T, want ...string) {
+	t.Helper()
+	s.mu.Lock()
+	for _, request := range s.requests {
+		for _, generic := range []string{"createResource", "updateResource", "putResource", "deleteResource"} {
+			if strings.Contains(request.Query, generic) {
+				s.mu.Unlock()
+				t.Fatalf("the guardrail was written with %s", generic)
+			}
+		}
+	}
+	s.mu.Unlock()
+	if got := s.mutations(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("writes sent %v, want %v", got, want)
+	}
+}
+
+// queryVariables is the variables of the one request whose query contains operation.
+func (s *testGuardrailServer) queryVariables(operation string) map[string]interface{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, request := range s.requests {
+		if strings.Contains(request.Query, operation) {
+			return request.Variables
 		}
 	}
 	return nil
@@ -356,8 +405,16 @@ func TestGuardrailCreateSendsResourceTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := server.sent("createGuardrail")["resourceTypes"]; !reflect.DeepEqual(got, []interface{}{testKeyType, testBucketType}) {
+	server.requireOwnMutations(t, "CreateGuardrail")
+	input := server.sent("createGuardrail")
+	if got := input["resourceTypes"]; !reflect.DeepEqual(got, []interface{}{testKeyType, testBucketType}) {
 		t.Fatalf("the create sent %#v", got)
+	}
+	if input["type"] != testGuardrailEncryptionType || input["title"] != "tf-acc-unit" || !reflect.DeepEqual(input["mode"], map[string]interface{}{"value": "Check"}) {
+		t.Fatalf("the create's other variables are not the configuration's: %#v", input)
+	}
+	if d.Id() != "401101108545745" {
+		t.Fatalf("the guardrail's id is %q", d.Id())
 	}
 	if got := d.Get("resource_types").(*schema.Set).Len(); got != 2 {
 		t.Fatalf("state holds %d types, want the 2 read back", got)
@@ -386,10 +443,11 @@ func TestGuardrailUpdateSendsAnEmptyListWhenResourceTypesAreRemoved(t *testing.T
 		t.Fatal(err)
 	}
 
+	server.requireOwnMutations(t, "UpdateGuardrail")
 	input := server.sent("updateGuardrail")
 	body, _ := json.Marshal(input["resourceTypes"])
-	if input == nil || string(body) != "[]" {
-		t.Fatalf("the update sent %#v", input)
+	if input == nil || string(body) != "[]" || len(input) != 2 || input["id"] != "401101108545745" {
+		t.Fatalf("the update must send its id and an empty resourceTypes, nothing else, got %#v", input)
 	}
 	if got := d.Get("resource_types").(*schema.Set).Len(); got != 0 {
 		t.Fatalf("a guardrail with no chosen types reads back with none, got %d", got)
@@ -456,8 +514,10 @@ func TestGuardrailImportThenPlanShowsNoChange(t *testing.T) {
 	}
 }
 
+// Guardrails 5.61 has no resourceTypes, and its guardrail data holds none: a refresh reads as
+// before, with one request and no introspection.
 func TestGuardrailReadOnAServerWithoutResourceTypesCoversEveryType(t *testing.T) {
-	server := &testGuardrailServer{supported: false, data: `{"resourceTypes":["never read"]}`}
+	server := &testGuardrailServer{supported: false, data: `{}`}
 	d := testGuardrailData(t, testGuardrailRaw(nil))
 
 	if err := resourceTurbotGuardrailRead(d, server.client(t)); err != nil {
@@ -467,9 +527,78 @@ func TestGuardrailReadOnAServerWithoutResourceTypesCoversEveryType(t *testing.T)
 	if got := d.Get("resource_types").(*schema.Set).Len(); got != 0 {
 		t.Fatalf("got %d types", got)
 	}
-	for _, request := range server.requests {
-		if strings.Contains(request.Query, "\n\t\tdata\n") {
-			t.Fatal("an older server must not be asked for data")
-		}
+	if len(server.requests) != 1 || server.introspections() != 0 {
+		t.Fatalf("a read is one request and asks nothing about the server, got %d", len(server.requests))
+	}
+}
+
+func TestGuardrailUpdateSendsTheChosenTypes(t *testing.T) {
+	server := &testGuardrailServer{supported: true, data: fmt.Sprintf(`{"resourceTypes":[%q]}`, testKeyType)}
+	d := testGuardrailUpdateData(t, testGuardrailRaw(rawResourceTypes(testBucketType, testKeyType)), testGuardrailRaw(rawResourceTypes(testKeyType)))
+
+	if err := resourceTurbotGuardrailUpdate(d, server.client(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	server.requireOwnMutations(t, "UpdateGuardrail")
+	want := map[string]interface{}{"id": "401101108545745", "resourceTypes": []interface{}{testKeyType}}
+	if got := server.sent("updateGuardrail"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the update sent %#v, want %#v", got, want)
+	}
+	if got := d.Get("resource_types").(*schema.Set).List(); !reflect.DeepEqual(got, []interface{}{testKeyType}) {
+		t.Fatalf("state holds %v", got)
+	}
+}
+
+func TestGuardrailUpdateRefusesResourceTypesOnAServerWithoutThem(t *testing.T) {
+	server := &testGuardrailServer{supported: false}
+	d := testGuardrailUpdateData(t, testGuardrailRaw(nil), testGuardrailRaw(rawResourceTypes(testBucketType)))
+
+	err := resourceTurbotGuardrailUpdate(d, server.client(t))
+
+	if err == nil || !strings.Contains(err.Error(), "resource_types is not supported") {
+		t.Fatalf("expected the refusal, got %v", err)
+	}
+	server.requireOwnMutations(t)
+}
+
+func TestGuardrailDeleteWithResourceTypesUsesItsOwnMutation(t *testing.T) {
+	server := &testGuardrailServer{supported: true}
+	d := schema.TestResourceDataRaw(t, resourceTurbotGuardrail().Schema, testGuardrailRaw(rawResourceTypes(testBucketType, testKeyType)))
+	d.SetId("401101108545745")
+
+	if err := resourceTurbotGuardrailDelete(d, server.client(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	server.requireOwnMutations(t, "DeleteGuardrail")
+	if got := server.queryVariables("deleteGuardrail"); !reflect.DeepEqual(got, map[string]interface{}{"id": "401101108545745"}) {
+		t.Fatalf("the delete sent %#v", got)
+	}
+	if d.Id() != "" {
+		t.Fatalf("the id is %q", d.Id())
+	}
+}
+
+func TestGuardrailReadAndImportWriteNothing(t *testing.T) {
+	server := &testGuardrailServer{supported: true, data: fmt.Sprintf(`{"resourceTypes":[%q,%q]}`, testBucketType, testKeyType)}
+	client := server.client(t)
+	r := resourceTurbotGuardrail()
+	d := r.Data(nil)
+	d.SetId("401101108545745")
+
+	if _, err := resourceTurbotGuardrailImport(d, client); err != nil {
+		t.Fatal(err)
+	}
+	if err := resourceTurbotGuardrailRead(d, client); err != nil {
+		t.Fatal(err)
+	}
+
+	server.requireOwnMutations(t)
+	if got := server.queryVariables("ReadGuardrail"); !reflect.DeepEqual(got, map[string]interface{}{"id": "401101108545745"}) {
+		t.Fatalf("the read sent %#v", got)
+	}
+	if got := d.Get("resource_types").(*schema.Set).Len(); got != 2 {
+		t.Fatalf("state holds %d types", got)
 	}
 }

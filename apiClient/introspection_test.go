@@ -133,32 +133,28 @@ func TestGuardrailSupportsResourceTypesPassesOnTheError(t *testing.T) {
 
 const guardrailWithData = `{"data":{"guardrail":{"title":"t","type":{"uri":"g","policyTypes":{"items":[]}},"settings":{"items":[]},"turbot":{"id":"1","akas":null,"tags":{}},"data":%s}}}`
 
-// guardrailServer answers introspection as a server that does (or does not) have resourceTypes, and
-// a guardrail read with the given body. It records the guardrail query it was sent.
-func guardrailServer(t *testing.T, supported bool, guardrail string, readQuery *string) *Client {
+// guardrailServer answers a guardrail read with the given body, and records the queries it was sent.
+func guardrailServer(t *testing.T, guardrail string, queries *[]string) *Client {
 	return typedFilterClient(t, func(body string) string {
-		switch {
-		case strings.Contains(body, "__type"):
-			if supported {
-				return withResourceTypes
-			}
-			return withoutResourceTypes
-		default:
-			*readQuery = body
-			return guardrail
-		}
+		*queries = append(*queries, body)
+		return guardrail
 	})
 }
 
-func TestReadGuardrailReadsResourceTypesWhereTheServerHasThem(t *testing.T) {
-	var query string
-	client := guardrailServer(t, true, strings.Replace(guardrailWithData, "%s", `{"resourceTypes":["tmod:@turbot/aws-s3#/resource/types/bucket","tmod:@turbot/aws-kms#/resource/types/key"]}`, 1), &query)
+func TestReadGuardrailReadsResourceTypesFromData(t *testing.T) {
+	var queries []string
+	client := guardrailServer(t, strings.Replace(guardrailWithData, "%s", `{"resourceTypes":["tmod:@turbot/aws-s3#/resource/types/bucket","tmod:@turbot/aws-kms#/resource/types/key"]}`, 1), &queries)
 
 	guardrail, err := client.ReadGuardrail("1")
 
 	assert.NoError(t, err)
-	assert.Contains(t, query, `resourceFilterId\n\t\tdata\n`)
 	assert.Equal(t, []string{"tmod:@turbot/aws-kms#/resource/types/key", "tmod:@turbot/aws-s3#/resource/types/bucket"}, guardrail.ResourceTypes())
+	// One request, and it selects data and binds the id as a variable. No introspection: Guardrails
+	// 5.61 has data too, so a read never has to learn what the server has.
+	assert.Len(t, queries, 1)
+	assert.Contains(t, queries[0], `resourceFilterId\n\t\tdata\n`)
+	assert.Contains(t, queries[0], `"variables":{"id":"1"}`)
+	assert.NotContains(t, queries[0], "__type")
 }
 
 func TestReadGuardrailWithNoChosenTypesCoversEveryType(t *testing.T) {
@@ -170,8 +166,8 @@ func TestReadGuardrailWithNoChosenTypesCoversEveryType(t *testing.T) {
 		"other data, no types": `{"other":1}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			var query string
-			client := guardrailServer(t, true, strings.Replace(guardrailWithData, "%s", data, 1), &query)
+			var queries []string
+			client := guardrailServer(t, strings.Replace(guardrailWithData, "%s", data, 1), &queries)
 
 			guardrail, err := client.ReadGuardrail("1")
 
@@ -181,24 +177,12 @@ func TestReadGuardrailWithNoChosenTypesCoversEveryType(t *testing.T) {
 	}
 }
 
-func TestReadGuardrailDoesNotAskAnOlderServerForData(t *testing.T) {
-	var query string
-	client := guardrailServer(t, false, `{"data":{"guardrail":{"title":"t","type":{"uri":"g","policyTypes":{"items":[]}},"settings":{"items":[]},"turbot":{"id":"1","akas":null,"tags":{}}}}}`, &query)
+func TestReadGuardrailWithoutDataCoversEveryType(t *testing.T) {
+	var queries []string
+	client := guardrailServer(t, `{"data":{"guardrail":{"title":"t","type":{"uri":"g","policyTypes":{"items":[]}},"settings":{"items":[]},"turbot":{"id":"1","akas":null,"tags":{}}}}}`, &queries)
 
 	guardrail, err := client.ReadGuardrail("1")
 
 	assert.NoError(t, err)
-	assert.NotContains(t, query, `\n\t\tdata\n`)
 	assert.Empty(t, guardrail.ResourceTypes())
-}
-
-func TestReadGuardrailFailsWhenTheServerCannotBeAsked(t *testing.T) {
-	client := typedFilterClient(t, func(string) string {
-		return `{"errors":[{"message":"Forbidden: Insufficient permissions"}]}`
-	})
-
-	_, err := client.ReadGuardrail("1")
-
-	assert.Error(t, err)
-	assert.False(t, IsGuardrailNotFound(err))
 }

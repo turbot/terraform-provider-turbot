@@ -45,7 +45,6 @@ func allIdentifierBuilders() map[string]string {
 		"readTypedFilterQuery":                 readTypedFilterQuery(),
 		"deleteTypedFilterMutation":            deleteTypedFilterMutation(),
 		"readGuardrailQuery":                   readGuardrailQuery(),
-		"readGuardrailWithDataQuery":           readGuardrailWithDataQuery(),
 		"readGuardrailTypeQuery":               readGuardrailTypeQuery(),
 		"deleteGuardrailMutation":              deleteGuardrailMutation(),
 	}

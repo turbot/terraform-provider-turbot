@@ -30,15 +30,7 @@ func (client *Client) CreateGuardrail(input map[string]interface{}) (string, err
 func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 	responseData := &GuardrailResponse{}
 
-	query := readGuardrailQuery()
-	supported, err := client.GuardrailSupportsResourceTypes()
-	if err != nil {
-		return nil, fmt.Errorf("error reading guardrail: %s", err.Error())
-	}
-	if supported {
-		query = readGuardrailWithDataQuery()
-	}
-	if err := client.doRequest(query, map[string]interface{}{"id": id}, responseData); err != nil {
+	if err := client.doRequest(readGuardrailQuery(), map[string]interface{}{"id": id}, responseData); err != nil {
 		return nil, fmt.Errorf("error reading guardrail: %s", err.Error())
 	}
 	guardrail := responseData.Guardrail
@@ -50,7 +42,8 @@ func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 
 // ResourceTypes is the resource types the guardrail is limited to, sorted. It is empty
 // when the guardrail covers every type, which the API reports as no `resourceTypes` in `data`, or
-// as a null one.
+// as a null one. A server whose API has no resource types holds none in `data`, so every guardrail
+// on it reads as covering every type.
 func (guardrail *Guardrail) ResourceTypes() []string {
 	types := []string{}
 	list, _ := guardrail.Data["resourceTypes"].([]interface{})
