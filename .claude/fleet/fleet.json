@@ -1,0 +1,61 @@
+{
+  "tools": ["go", "gofmt", "actionlint", "shellcheck"],
+  "secrets": {},
+  "env": {},
+  "merge": {
+    "cannotChange": [
+      {
+        "what": "workflows and the repo's own actions, which run with its secrets and token",
+        "paths": [".github/workflows/**", ".github/actions/**"],
+        "pins": true
+      },
+      {
+        "what": "the repo's fleet config: its declaration, gate manifest and judgement context",
+        "paths": [
+          ".claude/fleet/fleet.yml",
+          ".claude/fleet/fleet.json",
+          ".claude/fleet/gates.yml",
+          ".claude/fleet/judgement.md",
+          ".claude/fleet/build.md",
+          ".claude/fleet/review.md",
+          ".claude/fleet/merge.md"
+        ]
+      },
+      {
+        "what": "what runs shell on every worker: the Claude settings and hooks",
+        "paths": [".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/**"]
+      },
+      {
+        "what": "private key material",
+        "paths": [
+          "**/*.pem",
+          "**/*.key",
+          "**/*.p12",
+          "**/*.pfx",
+          "**/*.gpg",
+          "**/allowed_signers",
+          "**/*signing-key*",
+          "**/*signing_key*",
+          "**/*release-signing*"
+        ]
+      },
+      {
+        "what": "what a release is built, signed and published with: the goreleaser config, whose hooks run in the release job with its signing key and token",
+        "paths": [".goreleaser.yml"]
+      }
+    ]
+  },
+  "chores": {
+    "security-audit": {
+      "when": "wed week 3",
+      "areas": [
+        "Credentials: how the provider finds its access key, secret key and workspace (the provider block, the environment, a profile and the credentials file, in apiClient/client.go), the Basic auth header it sends, and that no key reaches a log or an error message",
+        "Secrets in plan and state: the Sensitive attributes on the provider and on the directory and policy setting resources, the pgp_key encryption of stored secrets (helpers), and that no resource writes a secret to state or a diff in clear",
+        "Query building: every GraphQL document in apiClient/queries.go is constant and takes identifiers as variables, never by string interpolation, and the injection tests still hold that",
+        "The HTTP client: TLS verification, the request timeout, and what an API error can carry back into Terraform's output",
+        "Writes that change access: grants and grant activations, the local, LDAP, SAML and Google directories, profiles and mod installs, that each sends only what the configuration says, to the target it names",
+        "The release path: .github/workflows/release.yml and the reusable workflow it calls with the repo's secrets, .goreleaser.yml and its signing step, and the vendored dependencies the binary ships"
+      ]
+    }
+  }
+}

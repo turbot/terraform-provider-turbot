@@ -11,6 +11,8 @@ nav:
 
 The `Turbot Policy Setting` resource adds support for setting policies for resources. It is used to create, update and delete policy settings.
 
+**Note:** `precedence` defaults to `REQUIRED`. A required setting can't be overridden by a setting lower in the resource hierarchy, so a setting written without `precedence` wins over every setting below it. For example, a `Check` setting in a policy pack without `precedence` overrides an `Enforce` setting on the accounts the pack is attached to. Set `precedence` on every setting: use `RECOMMENDED` when lower settings should be able to override it.
+
 ## Example Usage
 
 **Setting Your First Policy**
@@ -35,7 +37,7 @@ resource "turbot_policy_setting" "template_policy" {
   type              = "tmod:@turbot/aws#/policy/types/accountStack"
   template_input    = "{ account{ Id } }"
   template          = "{% if $.account.Id == '650022101893' %}Skip{% else %}'Check: Configured'{% endif %}"
-  precedence        = "must"
+  precedence        = "RECOMMENDED"
 }
 ```
 
@@ -74,7 +76,7 @@ The following arguments are supported:
 - `type` - (Required) The `aka` of the policy type to be created. This is represented by `uri` which can be found out from the overview section of the desired policy.
 - `resource` - (Required) The `aka` of the resource.
 - `note` - (Optional) Additional notes, if desired.
-- `precedence` - (Optional) Determines whether the policy setting should be `required` or `recommended`. Defaults to `required`.
+- `precedence` - (Optional) `REQUIRED` or `RECOMMENDED`. A required setting can't be overridden by settings lower in the resource hierarchy; a recommended one can. Defaults to `REQUIRED`.
 - `template` - (Optional) Nunjucks template that is used to render the policy.
 - `template_input` - (Optional) A GraphQL query as a `string` or array of GraphQL queries in `YAML` format. The GraphQL output is used as the render context when rendering the `template`
 - `valid_from_timestamp` - (Optional) The start of a specific time period for which the policy setting is valid.
