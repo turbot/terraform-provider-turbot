@@ -13,6 +13,12 @@ type UpdateResourceResponse struct {
 	}
 }
 
+type PutResourceResponse struct {
+	Resource struct {
+		Turbot TurbotResourceMetadata
+	}
+}
+
 // note: the Resource property is just an interface{} - this is mapped manually into a Resource object,
 // rather than unmarshalled. This is to allow for dynamic data types, while always having the Turbot property
 type ReadResourceResponse struct {
@@ -90,6 +96,22 @@ type Control struct {
 		Uri string
 	}
 	Turbot map[string]string
+	Mute   interface{}
+}
+
+// Control mute
+
+type MuteControlResponse struct {
+	MuteControl MuteControl
+}
+
+type MuteControl struct {
+	Mute  interface{}
+	State string
+	Type  struct {
+		Uri string
+	}
+	Turbot map[string]string
 }
 
 // is the validation response successful?
@@ -121,6 +143,11 @@ type FindPolicySettingResponse struct {
 type PolicySetting struct {
 	Type struct {
 		Uri string
+		// Secret and SecretLevel are only populated by the without-secrets fallback read (see
+		// ReadPolicySetting); the primary query does not request them. SecretLevel is one of
+		// SECRET, CONFIDENTIAL or NONE; Secret (true) is equivalent to CONFIDENTIAL.
+		Secret      bool
+		SecretLevel string
 	}
 	Value              interface{}
 	ValueSource        string
@@ -148,6 +175,21 @@ type PolicyValue struct {
 	Details    string
 	Setting    PolicySetting
 	Turbot     TurbotPolicyMetadata
+}
+
+// PolicyType
+type PolicyTypeResponse struct {
+	PolicyType PolicyType
+}
+
+type FindPolicyTypeResponse struct {
+	PolicyTypes struct {
+		Items []PolicyType
+	}
+}
+type PolicyType struct {
+	ModUri string
+	Turbot TurbotPolicyMetadata
 }
 
 // Mod
@@ -275,16 +317,11 @@ type SmartFolderResponse struct {
 }
 
 type SmartFolder struct {
-	Turbot            TurbotResourceMetadata
-	Title             string
-	Description       string
-	Filters           []string
-	Parent            string
-	AttachedResources struct {
-		Items []struct {
-			Turbot TurbotResourceMetadata
-		}
-	}
+	Turbot      TurbotResourceMetadata
+	Title       string
+	Description string
+	Filters     []string
+	Parent      string
 }
 
 // Smart folder attachment
@@ -353,8 +390,7 @@ type SamlDirectory struct {
 	Issuer                 string
 	GroupIdTemplate        string
 	NameIdFormat           string
-	SignRequests           string
-	SignaturePrivateKey    string
+	SignRequests           *bool
 	SignatureAlgorithm     string
 	PoolId                 string
 	ProfileGroupsAttribute string
@@ -497,4 +533,93 @@ type TurbotWatchMetadata struct {
 	Id         string
 	ResourceId string
 	FavoriteId string
+}
+
+// Policy pack attachment reads
+//
+// These back the `policyPack(id:)` and `resource(id:).attachedSmartFolders` queries used by
+// the attachment resources. Both are typed structs (not interface{}) because the queries
+// select `turbot { id akas }` directly rather than via a `get(path:)` resolver.
+type PolicyPackIdentityResponse struct {
+	PolicyPack struct {
+		Turbot TurbotResourceMetadata
+	}
+}
+
+type AttachedPolicyPacksResponse struct {
+	// Pointer so a `resource: null` reply (a missing target, via notFound: RETURN_NULL) is
+	// distinguishable from a target that exists with no attachments.
+	Resource *struct {
+		AttachedSmartFolders struct {
+			// Next is non-empty when the server truncated the list. attachedSmartFolders takes
+			// no paging arguments, so this is the only way to tell a complete list from a
+			// truncated one - see ReadAttachedPolicyPacks.
+			Paging struct {
+				Next string
+			}
+			Items []struct {
+				Turbot TurbotResourceMetadata
+			}
+		}
+	}
+}
+
+type TypedFilterResponse struct {
+	TypedFilter *TypedFilter
+}
+
+type TypedFilter struct {
+	Turbot      TurbotResourceMetadata
+	Title       string
+	Description string
+	Filter      string
+	Type        string
+}
+
+type GuardrailResponse struct {
+	Guardrail *Guardrail
+}
+
+type Guardrail struct {
+	Turbot           TurbotResourceMetadata
+	Title            string
+	Description      string
+	GracePeriod      string
+	AccountFilter    string
+	AccountFilterId  string
+	ResourceFilter   string
+	ResourceFilterId string
+	Type             *GuardrailType
+	Settings         struct {
+		Items []GuardrailSetting
+	}
+}
+
+type GuardrailSetting struct {
+	Type struct {
+		Uri string
+	}
+	Value         interface{}
+	ValueSource   string
+	IsCalculated  bool
+	Template      string
+	TemplateInput interface{}
+}
+
+type GuardrailTypeResponse struct {
+	GuardrailType *GuardrailType
+}
+
+type GuardrailType struct {
+	Uri         string
+	PolicyTypes struct {
+		Items []GuardrailSettingType
+	}
+}
+
+type GuardrailSettingType struct {
+	Uri                  string
+	Schema               map[string]interface{}
+	DefaultTemplate      string
+	DefaultTemplateInput interface{}
 }

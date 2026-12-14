@@ -81,9 +81,14 @@ func createPolicySettingMutation() string {
 
 }
 
-func readPolicySettingQuery(policySettingId string) string {
-	return fmt.Sprintf(`{
-policySetting(id:"%s") {
+// The id is passed as a GraphQL variable, never interpolated into the document. Interpolating a
+// caller-supplied identifier into a string literal lets a value containing a double quote escape
+// the literal and append attacker-chosen GraphQL, executed with the provider's credentials (see
+// TestReadBuildersDoNotInterpolateIdentifier). policySetting.id is a nullable ID; a non-null
+// variable is assignable to it.
+func readPolicySettingQuery() string {
+	return `query ReadPolicySetting($id: ID!) {
+policySetting(id: $id) {
 	type {
 		uri
 	}
@@ -102,7 +107,47 @@ policySetting(id:"%s") {
 		resourceId
 	}
 }
-}`, policySettingId)
+}`
+}
+
+// readPolicySettingWithoutSecretsQuery is the fallback shape for ReadPolicySetting.
+//
+// The primary query aliases `value: secretValue` and `valueSource: secretValueSource`, and
+// Guardrails guards those two FIELDS with their own permission check — Turbot/Admin at the
+// resource the setting is made on (Turbot/Owner at the Turbot root for SECRET-level policy
+// types) — regardless of whether the policy type actually holds a secret. An identity that is
+// allowed to read the setting itself (Turbot/Metadata or above) is therefore Forbidden the
+// moment the query mentions secretValue. For non-secret policy types the plain `value` and
+// `valueSource` fields return identical data with no Admin requirement (verified live against
+// a workspace), so on a Forbidden the caller retries with this document. `type { secret
+// secretLevel }` lets the caller refuse — with an actionable error — a setting whose policy
+// type genuinely is secret, rather than silently storing a value the identity cannot decrypt.
+//
+// The id is passed as a GraphQL variable, never interpolated — see readPolicySettingQuery.
+func readPolicySettingWithoutSecretsQuery() string {
+	return `query ReadPolicySettingWithoutSecrets($id: ID!) {
+policySetting(id: $id) {
+	type {
+		uri
+		secret
+		secretLevel
+	}
+	value
+	valueSource
+	template
+	default
+	precedence
+	templateInput
+	input
+	note
+	validFromTimestamp
+	validToTimestamp
+	turbot {
+		id
+		resourceId
+	}
+}
+}`
 }
 
 func updatePolicySettingMutation() string {
@@ -147,9 +192,13 @@ func deletePolicySettingMutation() string {
 }`
 }
 
-func findPolicySettingQuery(policyTypeUri, resourceAka string) string {
-	return fmt.Sprintf(`{
-  policySettings: policySettingList(filter: "policyType:%s resource:%s") {
+// The filter is passed as a GraphQL variable (built by the caller from config values), never
+// interpolated into the document - policyType and resource are both config-reachable. Building the
+// filter string in Go and passing it as data keeps a value containing a double quote from escaping
+// the query. See TestNoBuilderInterpolatesIntoQuotedArg.
+func findPolicySettingQuery() string {
+	return `query FindPolicySetting($filter: [String!]) {
+  policySettings: policySettingList(filter: $filter) {
     items {
       	value: secretValue
 		valueSource: secretValueSource
@@ -166,13 +215,52 @@ func findPolicySettingQuery(policyTypeUri, resourceAka string) string {
     }
   }
 }
-`, policyTypeUri, resourceAka)
+`
+}
+
+// findPolicySettingWithoutSecretsQuery is the fallback shape for FindPolicySetting — the same
+// document minus the secretValue/secretValueSource aliases, for the same reason as
+// readPolicySettingWithoutSecretsQuery: requesting those fields on any matched item demands
+// Turbot/Admin at the item's target resource, even for non-secret policy types.
+//
+// Unlike the read fallback this document does not select the policy type's secret markers,
+// because this path does not refuse a secret type. Its only caller checks whether a setting
+// already EXISTS, and for a secret type the plain value field carries the secret reference
+// {"secret": {"id": "..."}} — not the value, but non-nil, which is all an existence check needs.
+// No part of this result reaches Terraform state. (The read fallback stores its result, so there
+// the reference has to be refused rather than written.)
+//
+// The filter is passed as a GraphQL variable — see findPolicySettingQuery.
+func findPolicySettingWithoutSecretsQuery() string {
+	return `query FindPolicySettingWithoutSecrets($filter: [String!]) {
+  policySettings: policySettingList(filter: $filter) {
+    items {
+      	value
+		valueSource
+		template
+		precedence
+		templateInput
+		input
+		note
+		validFromTimestamp
+		validToTimestamp
+		turbot {
+			id
+		}
+    }
+  }
+}
+`
 }
 
 // policy value
-func readPolicyValueQuery(policyTypeUri string, resourceId string) string {
-	return fmt.Sprintf(`{
-	policyValue(uri:"%s", resourceId:"%s"){
+//
+// uri and resourceId are passed as GraphQL variables, never interpolated - both are config-reachable
+// (turbot_policy_value data source). uri is a nullable String, resourceId a nullable ID (confirmed by
+// introspection). See TestNoBuilderInterpolatesIntoQuotedArg.
+func readPolicyValueQuery() string {
+	return `query ReadPolicyValue($uri: String, $resourceId: ID) {
+	policyValue(uri: $uri, resourceId: $resourceId){
 		value: secretValue
 		secretValue
 		precedence
@@ -190,7 +278,24 @@ func readPolicyValueQuery(policyTypeUri string, resourceId string) string {
 		}
 	}
 }
-`, policyTypeUri, resourceId)
+`
+}
+
+// The filter is passed as a GraphQL variable (built by the caller from the config-reachable
+// policyTypeUri), never interpolated. policyTypes.filter is [String!] (confirmed by introspection).
+// See TestNoBuilderInterpolatesIntoQuotedArg.
+func findPolicyTypeQuery() string {
+	return `query FindPolicyType($filter: [String!]) {
+  policyTypes: policyTypes(filter: $filter) {
+    items {
+		modUri
+		turbot {
+			id
+		}
+    }
+  }
+}
+`
 }
 
 // watch
@@ -209,9 +314,9 @@ func createWatchMutation() string {
 	}`)
 }
 
-func readWatchQuery(id string) string {
-	return fmt.Sprintf(`query MyQuery {
-		watch(id: %s) {
+func readWatchQuery() string {
+	return `query ReadWatch($id: ID!) {
+		watch(id: $id) {
 			description
 			filters
 			handler
@@ -221,7 +326,7 @@ func readWatchQuery(id string) string {
 				favoriteId
 			}
 		}
-	}`, id)
+	}`
 }
 
 func updateWatchMutation() string {
@@ -239,20 +344,20 @@ func updateWatchMutation() string {
 	}`)
 }
 
-func deleteWatchMutation(id string) string {
-	return fmt.Sprintf(`mutation DeleteMyWatch {
-		deleteWatch(input: {id: %s}) {
+func deleteWatchMutation() string {
+	return `mutation DeleteMyWatch($id: ID!) {
+		deleteWatch(input: {id: $id}) {
 			handler
 			filters
 		}
 	}
-	`, id)
+	`
 }
 
 // smart folder
 // filter and description are removed for a workaround, will be removed after a Core change.
 func createSmartFolderMutation() string {
-	return fmt.Sprintf(`mutation CreateSmartFolder($input: CreateSmartFolderInput!) {
+	return `mutation CreateSmartFolder($input: CreateSmartFolderInput!) {
 		smartFolder: createSmartFolder(input: $input) {
 			turbot {
 				id
@@ -261,28 +366,23 @@ func createSmartFolderMutation() string {
 				title
 			}
 		}
-	}`)
+	}`
 }
 
-func readSmartFolderQuery(id string) string {
-	return fmt.Sprintf(`{
-	smartFolder: resource(id:"%s") {
+func readSmartFolderQuery() string {
+	return `query ReadSmartFolder($id: ID!) {
+	smartFolder: resource(id: $id) {
 		title: get(path:"turbot.title")
 		description: get(path:"description")
 		filters: get(path:"filters")
 		parent:	get(path:"turbot.parentId")
 		turbot: get(path:"turbot")
-   		attachedResources{
-			items{
-				turbot: get(path:"turbot")
-			}
-		}
 	}
-}`, id)
+}`
 }
 
 func updateSmartFolderMutation() string {
-	return fmt.Sprintf(`mutation UpdateSmartFolder($input: UpdateSmartFolderInput!) {
+	return `mutation UpdateSmartFolder($input: UpdateSmartFolderInput!) {
 		smartFolder: updateSmartFolder(input: $input) {
 			turbot {
 				id
@@ -290,27 +390,37 @@ func updateSmartFolderMutation() string {
 				akas
 			}
 		}
-	}`)
+	}`
+}
+
+func deleteSmartFolderMutation() string {
+	return `mutation DeleteSmartFolder($id: ID!) {
+		smartFolder: deleteSmartFolder(input: {id: $id}) {
+			turbot {
+				id
+			}
+		}
+	}`
 }
 
 func createSmartFolderAttachmentMutation() string {
-	return fmt.Sprintf(`mutation AttachSmartFolder($input: AttachSmartFolderInput!) {
+	return `mutation AttachSmartFolder($input: AttachSmartFolderInput!) {
 		attachSmartFolders(input: $input) {
 			turbot {
 				id
 			}
 		}
-	}`)
+	}`
 }
 
 func detachSmartFolderAttachment() string {
-	return fmt.Sprintf(`mutation DetachSmartFolder($input: DetachSmartFolderInput!) {
+	return `mutation DetachSmartFolder($input: DetachSmartFolderInput!) {
 		detachSmartFolder: detachSmartFolders(input: $input) {
     		turbot {
 				id
 			}
   		}
-	}`)
+	}`
 }
 
 // mod
@@ -327,14 +437,14 @@ func installModMutation() string {
 }`
 }
 
-func readModQuery(modId string) string {
-	return fmt.Sprintf(`{
-	mod: resource(id:"%s") {
+func readModQuery() string {
+	return `query ReadMod($id: ID!) {
+	mod: resource(id: $id) {
 		uri: get(path: "turbot.akas.0")
 		parent: get(path: "turbot.parentId")
 		version: get(path: "version")
 	}
-}`, modId)
+}`
 }
 
 func uninstallModMutation() string {
@@ -345,15 +455,17 @@ func uninstallModMutation() string {
 }`
 }
 
-func modVersionsQuery(org, mod string) string {
-	return fmt.Sprintf(`{
-	versions: modVersionList(orgName: "%s", modName: "%s") {
+// orgName and modName are passed as GraphQL variables, never interpolated - both are reachable from
+// turbot_mod config via getLatestCompatibleVersion. See TestNoBuilderInterpolatesIntoQuotedArg.
+func modVersionsQuery() string {
+	return `query ModVersions($orgName: String, $modName: String) {
+	versions: modVersionList(orgName: $orgName, modName: $modName) {
 		items {
 			status
 			version
 		}
 	}
-}`, org, mod)
+}`
 }
 
 // resource
@@ -375,6 +487,15 @@ func updateResourceMutation(properties []interface{}) string {
 }`, buildResourceProperties(properties))
 }
 
+func putResourceMutation(properties []interface{}) string {
+	return fmt.Sprintf(`mutation PutResource($input: PutResourceInput!) {
+ 	resource: putResource(input: $input) {
+%s
+		turbot: get(path:"turbot")
+	}
+}`, buildResourceProperties(properties))
+}
+
 func deleteResourceMutation() string {
 	return `mutation DeleteResource($input: DeleteResourceInput!) {
  	resource: deleteResource(input: $input) {
@@ -384,61 +505,69 @@ func deleteResourceMutation() string {
 }
 
 // support properties array of Interface
-func readResourceQuery(aka string, properties []interface{}) string {
-	return fmt.Sprintf(`{
-	resource(id:"%s") {
+//
+// The id is a GraphQL variable ($id), never interpolated. Only the property selection - built
+// internally by buildResourceProperties from a fixed list, never from caller input - is
+// interpolated. See TestReadBuildersDoNotInterpolateIdentifier.
+func readResourceQuery(properties []interface{}) string {
+	return fmt.Sprintf(`query ReadResource($id: ID!) {
+	resource(id: $id) {
 		type {
 			uri
 		}
 %s
 		turbot: get(path:"turbot")
   	}
-}`, aka, buildResourceProperties(properties))
+}`, buildResourceProperties(properties))
 }
 
-func getResourceTypeIdQuery(aka string) string {
-	return fmt.Sprintf(`{
-	resource(id:"%s") {
+func getResourceTypeIdQuery() string {
+	return `query GetResourceTypeId($id: ID!) {
+	resource(id: $id) {
 		turbot {
 			resourceTypeId
 		}
   	}
-}`, aka)
+}`
 }
 
-func readResourceListQuery(filter string, properties map[string]string) string {
+// The filter is passed as a GraphQL variable (config-reachable via turbot_shadow_resource), never
+// interpolated. resourceList.filter is [String!]. Only the property selection - built internally
+// from a caller-supplied field-name map, never from a config identifier - is interpolated into
+// get(path:"..."). See TestNoBuilderInterpolatesIntoQuotedArg.
+func readResourceListQuery(properties map[string]string) string {
 	var propertiesString bytes.Buffer
 	if properties != nil {
 		for alias, propertyPath := range properties {
 			propertiesString.WriteString(fmt.Sprintf("\t\t\t%s: get(path: \"%s\")\n", alias, propertyPath))
 		}
 	}
-	return fmt.Sprintf(`{
-	resourceList(filter:"%s") {
+	return fmt.Sprintf(`query ReadResourceList($filter: [String!]) {
+	resourceList(filter: $filter) {
 		items{
 %s
 			turbot: get(path:"turbot")
 		}
 	}
-}`, filter, propertiesString.String())
+}`, propertiesString.String())
 }
 
-func readFullResourceQuery(aka string) string {
-	return fmt.Sprintf(`{
-  resource(id:"%s") {
+func readFullResourceQuery() string {
+	return `query ReadFullResource($id: ID!) {
+  resource(id: $id) {
 	type {
 		uri
 	}
     data
     turbot: get(path:"turbot")
   }
-}`, aka)
+}`
 }
 
 // google directory read query
-func readGoogleDirectoryQuery(aka string) string {
-	return fmt.Sprintf(`{
-	directory: resource(id:"%s") {
+func readGoogleDirectoryQuery() string {
+	return `query ReadGoogleDirectory($id: ID!) {
+	directory: resource(id: $id) {
 		title:             	get(path:"title")
 		parent:            	get(path:"turbot.parentId")
 		description:       	get(path:"description")
@@ -452,18 +581,20 @@ func readGoogleDirectoryQuery(aka string) string {
 		hostedDomain:       get(path:"hostedDomain")
 		turbot: 			get(path:"turbot")
 	}
-}`, aka)
+}`
 }
 
 // grant
-func readGrantQuery(aka string) string {
-	return fmt.Sprintf(`{
-	grant: grant(id:"%s") {
+// The id is a GraphQL variable; only the metadata fragment (a fixed internal selection) is
+// interpolated. See TestReadBuildersDoNotInterpolateIdentifier.
+func readGrantQuery() string {
+	return fmt.Sprintf(`query ReadGrant($id: ID!) {
+	grant: grant(id: $id) {
 		permissionTypeId
 		permissionLevelId
 		%s
 	}
-  }`, aka, turbotGrantMetadataFragment("\t\t"))
+  }`, turbotGrantMetadataFragment("\t\t"))
 }
 
 func createGrantMutation() string {
@@ -483,12 +614,12 @@ func deleteGrantMutation() string {
 }
 
 // active grant
-func readActiveGrantQuery(aka string) string {
-	return fmt.Sprintf(`{
-	activeGrant: activeGrant(id:"%s"){
+func readActiveGrantQuery() string {
+	return fmt.Sprintf(`query ReadActiveGrant($id: ID!) {
+	activeGrant: activeGrant(id: $id){
 %s
 	}
-}`, aka, turbotActiveGrantMetadataFragment("\t\t"))
+}`, turbotActiveGrantMetadataFragment("\t\t"))
 }
 
 func activateGrantMutation() string {
@@ -601,7 +732,7 @@ func updateSamlDirectoryMutation(properties []interface{}) string {
 }`, buildResourceProperties(properties))
 }
 
-//control
+// control
 func readControlQuery(args string) string {
 	return fmt.Sprintf(`{
 control(%s){
@@ -609,6 +740,7 @@ control(%s){
 		uri
 	}
 	state
+	mute
 	reason
 	details
 	turbot {
@@ -617,6 +749,38 @@ control(%s){
 	}
 }
 }`, args)
+}
+
+func muteControlMutation() string {
+	return `mutation MuteControl($input: MuteControlInput!) {
+		muteControl: muteControl(input: $input) {
+			mute
+			type {
+				uri
+			}
+			state
+			turbot {
+				id
+				resourceId
+			}
+		}
+	}`
+}
+
+func unMuteControlMutation() string {
+	return `mutation UnmuteControl($input: UnmuteControlInput!) {
+		unmuteControl: unmuteControl(input: $input) {
+			mute
+			type {
+				uri
+			}	
+			state
+			turbot {
+				id
+				resourceId
+			}
+		}
+	}`
 }
 
 // group profile
@@ -675,10 +839,14 @@ func deleteLdapDirectory() string {
 
 // get turbot workspace version
 func (client *Client) GetTurbotWorkspaceVersion() (*semver.Version, error) {
-	query := readPolicyValueQuery("tmod:@turbot/turbot#/policy/types/workspaceVersion", "tmod:@turbot/turbot#/")
+	query := readPolicyValueQuery()
 	responseData := &PolicyValueResponse{}
+	variables := map[string]interface{}{
+		"uri":        "tmod:@turbot/turbot#/policy/types/workspaceVersion",
+		"resourceId": "tmod:@turbot/turbot#/",
+	}
 	// execute api call
-	if err := client.doRequest(query, nil, responseData); err != nil {
+	if err := client.doRequest(query, variables, responseData); err != nil {
 		return nil, fmt.Errorf("error reading policy value: %s", err.Error())
 	}
 	// convert interface {} to string
@@ -689,4 +857,187 @@ func (client *Client) GetTurbotWorkspaceVersion() (*semver.Version, error) {
 		return nil, fmt.Errorf("error reading guardrails workspace version value: %s", err.Error())
 	}
 	return version, nil
+}
+
+// readPolicyPackIdentityQuery resolves a policy pack by id or aka.
+//
+// Uses `policyPack(id:)` rather than `resource(id:)` on purpose: policy packs live at the
+// Turbot root by default, and `resource(id:)` on a pack requires a grant wherever it sits.
+// `policyPack(id:)` is the query the Guardrails console uses and is authorized for an identity
+// holding permissions only on the attachment target. It accepts either a numeric id or an aka.
+//
+// The identifier is passed as a GraphQL variable rather than interpolated, matching what every
+// mutation in this client already does. Interpolating it would let a config-supplied value
+// containing a double quote escape the string literal and append arbitrary GraphQL, executed with
+// the provider's credentials.
+func readPolicyPackIdentityQuery() string {
+	return `query ReadPolicyPackIdentity($id: ID!) {
+	policyPack(id: $id) {
+		turbot {
+			id
+			akas
+		}
+	}
+}`
+}
+
+// readAttachedPolicyPacksQuery lists the policy packs attached to a resource, read from the
+// resource side so it only needs permissions on that resource. Accepts a numeric id or an aka,
+// passed as a GraphQL variable - see readPolicyPackIdentityQuery.
+func readAttachedPolicyPacksQuery() string {
+	// notFound: RETURN_NULL makes a missing target arrive as `resource: null` instead of an error,
+	// while "all other errors are returned" per the schema. That lets Exists distinguish "the target
+	// is gone" from "the read failed" by response SHAPE, rather than by matching error text - see
+	// ErrTargetNotFound.
+	return `query ReadAttachedPolicyPacks($id: ID!) {
+	resource(id: $id, options: {notFound: RETURN_NULL}) {
+		attachedSmartFolders {
+			paging {
+				next
+			}
+			items {
+				turbot {
+					id
+					akas
+				}
+			}
+		}
+	}
+}`
+}
+
+func createTypedFilterMutation() string {
+	return `mutation CreateTypedFilter($input: CreateTypedFilterInput!) {
+	typedFilter: createTypedFilter(input: $input) {
+		title
+		filter
+		type
+		turbot {
+			id
+			akas
+		}
+	}
+}`
+}
+
+// notFound: RETURN_NULL makes a missing filter arrive as `typedFilter: null` instead of an error, so
+// "gone" is decided by the response shape and never by error text.
+func readTypedFilterQuery() string {
+	return `query ReadTypedFilter($id: ID!) {
+	typedFilter(id: $id, options: {notFound: RETURN_NULL}) {
+		title
+		description
+		filter
+		type
+		turbot {
+			id
+			akas
+			tags
+		}
+	}
+}`
+}
+
+func updateTypedFilterMutation() string {
+	return `mutation UpdateTypedFilter($input: UpdateTypedFilterInput!) {
+	typedFilter: updateTypedFilter(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+func deleteTypedFilterMutation() string {
+	return `mutation DeleteTypedFilter($id: ID!) {
+	typedFilter: deleteTypedFilter(input: {id: $id}) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+func createGuardrailMutation() string {
+	return `mutation CreateGuardrail($input: CreateGuardrailInput!) {
+	guardrail: createGuardrail(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+const guardrailTypeFields = `uri
+		policyTypes {
+			items {
+				uri
+				schema
+				defaultTemplate
+				defaultTemplateInput
+			}
+		}`
+
+// guardrail(id:) answers the id of any resource, returning a non-guardrail with a null type, so
+// the type is selected here and its absence read as not found.
+func readGuardrailQuery() string {
+	return `query ReadGuardrail($id: ID!) {
+	guardrail(id: $id, options: {notFound: RETURN_NULL}) {
+		title
+		description
+		gracePeriod
+		accountFilter
+		accountFilterId
+		resourceFilter
+		resourceFilterId
+		type {
+		` + guardrailTypeFields + `
+		}
+		settings {
+			items {
+				type {
+					uri
+				}
+				value
+				valueSource
+				isCalculated
+				template
+				templateInput
+			}
+		}
+		turbot {
+			id
+			akas
+			tags
+		}
+	}
+}`
+}
+
+func readGuardrailTypeQuery() string {
+	return `query ReadGuardrailType($id: ID!) {
+	guardrailType(id: $id, options: {notFound: RETURN_NULL}) {
+		` + guardrailTypeFields + `
+	}
+}`
+}
+
+func updateGuardrailMutation() string {
+	return `mutation UpdateGuardrail($input: UpdateGuardrailInput!) {
+	guardrail: updateGuardrail(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+func deleteGuardrailMutation() string {
+	return `mutation DeleteGuardrail($id: ID!) {
+	guardrail: deleteGuardrail(input: {id: $id}) {
+		turbot {
+			id
+		}
+	}
+}`
 }
