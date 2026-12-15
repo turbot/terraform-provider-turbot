@@ -9,7 +9,7 @@ ENHANCEMENTS:
 
 SECURITY:
 
-* `provider`: YAML the provider reads (the credentials file, a policy setting's `template_input` and `value`) is now parsed with `gopkg.in/yaml.v2` 2.2.8, which stops a document whose aliases expand far beyond its size (GHSA-6q6q-88xp-6f2r) instead of building it in memory. The provider used `github.com/go-yaml/yaml` v2.1.0, which has no such limit, so the 2.2.8 fix did not reach it. Parsing of ordinary documents is unchanged.
+* `provider`: YAML the provider reads (the credentials file, a policy setting's `template_input` and `value`) is now parsed with `gopkg.in/yaml.v2` 2.2.8, which limits a document whose aliases expand far beyond its size instead of building it in memory (GHSA-6q6q-88xp-6f2r, GHSA-wxc4-f4m6-wwqv). The provider used `github.com/go-yaml/yaml` v2.1.0, which has no such limit, so the dependency bump alone did not reach it. Ordinary documents parse as before, except that newer yaml.v2 reads a few more plain scalars such as `1e3` and `5e10` as numbers.
 
 ## 1.14.3 (November 11, 2026)
 
