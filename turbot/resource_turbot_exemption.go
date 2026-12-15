@@ -183,7 +183,7 @@ func resourceTurbotExemptionCustomizeDiff(d *schema.ResourceDiff, meta interface
 	if !hasFilter && !hasFilterId {
 		return exemptionFilterError(false)
 	}
-	if d.NewValueKnown("guardrails") && exemptionGuardrailSet(d.Get("guardrails")).Len() == 0 {
+	if exemptionGuardrailsKnown(d) && exemptionGuardrailSet(d.Get("guardrails")).Len() == 0 {
 		return errors.New(exemptionNoGuardrailsMessage)
 	}
 	// Only an exemption that names a plan needs a server with plans and the preview on, so one without
@@ -195,6 +195,14 @@ func resourceTurbotExemptionCustomizeDiff(d *schema.ResourceDiff, meta interface
 		}
 	}
 	return nil
+}
+
+// exemptionGuardrailsKnown is whether the plan knows every guardrail the exemption names. A set that
+// holds an id not yet known (`turbot_guardrail.one.id`, made in the same apply), or is itself not yet
+// known, has its count marked unknown, while reading the set gives it as known and empty: the plan
+// cannot tell it apart from no guardrails, so it is left to the apply, which checks again.
+func exemptionGuardrailsKnown(d *schema.ResourceDiff) bool {
+	return d.NewValueKnown("guardrails") && d.NewValueKnown("guardrails.#")
 }
 
 func exemptionGuardrailSet(value interface{}) *schema.Set {

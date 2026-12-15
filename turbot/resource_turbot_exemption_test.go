@@ -276,6 +276,13 @@ func TestExemptionEffectIsMappedFromTheServersWords(t *testing.T) {
 // what the plan said.
 func testExemptionPlanError(t *testing.T, server *fakeExemptionServer, body string) error {
 	t.Helper()
+	return testExemptionPlanErrorFrom(t, server, nil, body)
+}
+
+// testExemptionPlanErrorFrom plans a configuration against an exemption already in state, or a new
+// one when state is nil.
+func testExemptionPlanErrorFrom(t *testing.T, server *fakeExemptionServer, state *terraform.InstanceState, body string) error {
+	t.Helper()
 	p := server.providers(t)["turbot"].(*schema.Provider)
 	if err := p.Configure(terraform.NewResourceConfigRaw(nil)); err != nil {
 		t.Fatal(err)
@@ -285,7 +292,7 @@ func testExemptionPlanError(t *testing.T, server *fakeExemptionServer, body stri
 	if _, errs := p.ValidateResource(exemptionResourceName, config); len(errs) > 0 {
 		return errs[0]
 	}
-	_, err := p.Diff(info, nil, config)
+	_, err := p.Diff(info, state, config)
 	return err
 }
 
@@ -305,7 +312,12 @@ func testExemptionRaw(t *testing.T, body string) *terraform.ResourceConfig {
 		case strings.HasPrefix(value, "["):
 			var list []interface{}
 			for _, item := range strings.Split(strings.Trim(value, "[]"), ",") {
-				list = append(list, strings.Trim(strings.TrimSpace(item), `"`))
+				if item = strings.TrimSpace(item); item == "unknown" {
+					// An item naming a resource not yet made, such as turbot_guardrail.one.id.
+					list = append(list, hcl2shim.UnknownVariableValue)
+				} else {
+					list = append(list, strings.Trim(item, `"`))
+				}
 			}
 			raw[key] = list
 		case value == "unknown":
@@ -351,12 +363,64 @@ func TestExemptionIsAcceptedAtPlan(t *testing.T) {
 		"a typed filter not yet made":  strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `resource_filter_id = unknown`, 1),
 		"a typed filter and a time":    strings.Replace(strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `resource_filter_id = "filter-1"`, 1), "2027-03-31", "2027-03-31T17:00:00.5-05:00", 1),
 		"no expiry and a notification": strings.Replace(testExemptionBase, `expires         = "2027-03-31"`, `notification_plan_id = "plan-7"`, 1),
+		"a guardrail not yet made":     strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, `[unknown]`, 1),
+		"one guardrail not yet made":   strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, `["guardrail-1", unknown]`, 1),
+		"guardrails not yet known":     strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, `unknown`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := testExemptionPlanError(t, newFakeExemptionServer(), body); err != nil {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// An update that names a guardrail made in the same apply is planned: the id is not known yet, so the
+// set is not yet known to be empty.
+func TestExemptionUpdateToAGuardrailNotYetMadeIsAcceptedAtPlan(t *testing.T) {
+	d := resourceTurbotExemption().Data(nil)
+	d.SetId("exemption-1")
+	for key, value := range map[string]interface{}{
+		"guardrails":      []interface{}{"guardrail-2", "guardrail-1"},
+		"effect":          "CHECK",
+		"reason":          testExemptionReason,
+		"resource_filter": testExemptionFilter,
+		"expires":         "2027-03-31",
+	} {
+		if err := d.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, guardrails := range map[string]string{
+		"in place of both":   `[unknown]`,
+		"beside one of them": `["guardrail-1", unknown]`,
+		"as the whole set":   `unknown`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, guardrails, 1)
+			if err := testExemptionPlanErrorFrom(t, newFakeExemptionServer(), d.State(), body); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// Guardrails not yet known at plan, such as a list built from resources made in the same apply, can
+// turn out empty. The apply refuses them with the plan's message, before it writes anything.
+func TestExemptionGuardrailsEmptyAtApplyAreRefused(t *testing.T) {
+	d := resourceTurbotExemption().Data(nil)
+	for key, value := range map[string]interface{}{
+		"guardrails":      []interface{}{},
+		"effect":          "CHECK",
+		"reason":          testExemptionReason,
+		"resource_filter": testExemptionFilter,
+	} {
+		if err := d.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := checkExemptionAtApply(d, nil); err == nil || err.Error() != exemptionNoGuardrailsMessage {
+		t.Fatalf("expected the apply to say %q, got %v", exemptionNoGuardrailsMessage, err)
 	}
 }
 
