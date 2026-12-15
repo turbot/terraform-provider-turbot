@@ -912,6 +912,27 @@ func TestResourceFullDataAndMetadata(t *testing.T) {
 	if diff := d.plan(refreshed, config); diff.Empty() {
 		t.Errorf("a key added outside Terraform must show in the plan of full_data")
 	}
+
+	// An update sends every key the new value drops, and every key added outside Terraform, as null: that is how
+	// Guardrails removes it.
+	changed := with(config, lifecycleChange{arg: "full_data", value: `{"name":"w2"}`}, lifecycleChange{arg: "full_metadata", value: `{"owner":"b"}`})
+	f.forget()
+	updated, err := d.p.Apply(d.info, refreshed, d.plan(refreshed, changed))
+	if err != nil {
+		t.Fatalf("update: %s", err)
+	}
+	requireOps(t, f, "updateResource")
+	requireInput(t, f, "updateResource", map[string]interface{}{
+		"id": state.ID, "parent": lifecycleParentID,
+		"data":     map[string]interface{}{"name": "w2", "size": nil, "extra": nil},
+		"metadata": map[string]interface{}{"owner": "b"},
+	})
+	if updated, err = d.refresh(updated); err != nil || updated == nil {
+		t.Fatalf("read: %v, %v", updated, err)
+	}
+	if diff := d.plan(updated, changed); !diff.Empty() {
+		t.Errorf("planning the configuration that updated the resource must show no change, got %v", changedAttributes(diff))
+	}
 	// The same drift is not seen by data, which holds only the keys the configuration names.
 	dataConfig := map[string]interface{}{"parent": lifecycleParentAka, "type": lifecycleWidgetType, "data": `{"name":"w1","size":1}`}
 	dataState, err := d.create(dataConfig)

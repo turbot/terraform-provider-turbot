@@ -299,10 +299,6 @@ func (f *fakeGuardrails) readAttachments(call fakeCall, root *fakeField, alias s
 		}
 		return nil, fakeNotFound, true
 	}
-	if f.attachmentReadErrors > 0 {
-		f.attachmentReadErrors--
-		return nil, "Internal Server Error: the list could not be read", true
-	}
 	list := fakeList(target["attachedSmartFolders"])
 	targetMeta, _ := target["turbot"].(map[string]interface{})
 	if hidden, ok := f.hiddenLists[fmt.Sprint(targetMeta["id"])]; ok && hidden.reads > 0 {
@@ -317,9 +313,6 @@ func (f *fakeGuardrails) readAttachments(call fakeCall, root *fakeField, alias s
 		}
 	}
 	paging := map[string]interface{}{"next": nil}
-	if f.attachmentsTruncated {
-		paging["next"] = "cursor"
-	}
 	return map[string]interface{}{alias: map[string]interface{}{"attachedSmartFolders": map[string]interface{}{"items": items, "paging": paging}}}, "", true
 }
 

@@ -45,16 +45,14 @@ type fakeGuardrails struct {
 
 	// What the resource tests set up beyond objects: the versions of each mod in the registry (key org/mod), how many
 	// reads still see an installed mod's old build, and how the attachment lists misbehave.
-	modVersions          map[string][]string
-	staleReads           int
-	staleBuildReads      map[string]int
-	builds               int
-	attachmentsLost      int  // attach writes that are answered and dropped
-	detachesLost         int  // detach writes that are answered and dropped
-	attachmentReadErrors int  // reads of an attachment list that fail
-	attachmentsTruncated bool // a list that says there is a next page
-	attachmentLag        int  // reads that still see an attachment list as it was before a write
-	hiddenLists          map[string]hiddenList
+	modVersions     map[string][]string
+	staleReads      int
+	staleBuildReads map[string]int
+	builds          int
+	attachmentsLost int // attach writes that are answered and dropped
+	detachesLost    int // detach writes that are answered and dropped
+	attachmentLag   int // reads that still see an attachment list as it was before a write
+	hiddenLists     map[string]hiddenList
 
 	// answer is consulted before the built-in behaviour. It returns the whole response body and true to take over.
 	answer func(fakeCall) (string, bool)

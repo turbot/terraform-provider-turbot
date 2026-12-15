@@ -167,15 +167,14 @@ func platformLifecycleCases() []lifecycleCase {
 			},
 			changes: []lifecycleChange{
 				sent("action", "tmod:@turbot/test#/action/types/page"), sent("filters", []interface{}{"title:a", "title:b"}), sent("favorite", "fav-1"),
+				// description and handler are Optional and Computed, so a change plans an update. The update sends neither, and
+				// the next read brings back what Guardrails holds, so the plan never settles.
+				unsent("description", "set in the configuration"), unsent("handler", map[string]interface{}{"action": "tmod:@turbot/test#/action/types/other"}),
 			},
 			updateInput: map[string]interface{}{
 				"action": "tmod:@turbot/test#/action/types/page", "filters": []interface{}{"title:a", "title:b"}, "favorite": "fav-1",
 			},
 			replace: map[string]interface{}{"resource": lifecycleOtherParentID},
-			skip: map[string]string{
-				"description": "set by Guardrails: the provider never sends it",
-				"handler":     "set by Guardrails: the provider never sends it",
-			},
 		},
 		{
 			resource: "turbot_policy_setting", read: "policySetting", loseStateOnFailedUpdate: true,
@@ -217,6 +216,9 @@ func platformLifecycleCases() []lifecycleCase {
 			},
 			changes: []lifecycleChange{
 				sent("note", "second"), sent("to_timestamp", "2031-01-01T00:00:00.000Z"), sent("until_states", []interface{}{"error", "alarm"}),
+				// resource and control_type are Optional and Computed, so a change plans an update. The update names the control by
+				// its id and sends neither, and the state takes what the server answers, so the plan never settles.
+				unsent("resource", lifecycleOtherParentAka), unsent("control_type", "tmod:@turbot/test#/control/types/other"),
 			},
 			updateInput: map[string]interface{}{
 				"note": "second", "toTimestamp": "2031-01-01T00:00:00.000Z", "untilStates": []interface{}{"error", "alarm"},
@@ -225,10 +227,6 @@ func platformLifecycleCases() []lifecycleCase {
 			// an update sets it to the control's resource, so the state after an update differs from an import's.
 			importIgnore: []string{"resource"},
 			afterImport:  map[string]string{"resource": ""},
-			skip: map[string]string{
-				"resource":     "a mute names its control by id, or by resource and type, not both: TestControlMuteByResourceAndType",
-				"control_type": "a mute names its control by id, or by resource and type, not both: TestControlMuteByResourceAndType",
-			},
 		},
 		{
 			resource: "turbot_mod", setup: fastRetries, fixtures: modFixtures, updateHasNoID: true,
