@@ -46,6 +46,7 @@ func Provider() terraform.ResourceProvider {
 
 		ResourcesMap: map[string]*schema.Resource{
 			"turbot_control_mute":            resourceTurbotControlMute(),
+			"turbot_exemption":               resourceTurbotExemption(),
 			"turbot_file":                    resourceTurbotFile(),
 			"turbot_folder":                  resourceTurbotFolder(),
 			"turbot_google_directory":        resourceGoogleDirectory(),

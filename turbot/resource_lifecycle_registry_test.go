@@ -1,6 +1,10 @@
 package turbot
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -35,13 +39,77 @@ var resourcesWithoutLifecycleTests = []string{
 // swapping one name for another: a change that adds one must raise this, and a review sees it.
 const countOfResourcesWithoutLifecycleTests = 14
 
+// resourcesWithOwnLifecycleTests are the resources whose lifecycle tests are their own, on a fake server of their own,
+// rather than a case in lifecycleCases. Each names its test of a create, a read, an update, a delete and an import;
+// TestOwnLifecycleTestsExist checks each is a test in this package.
+var resourcesWithOwnLifecycleTests = map[string]map[string]string{
+	"turbot_exemption": {
+		"create": "TestExemptionLifecycle", "read": "TestExemptionReadsEveryPageOfGuardrails", "update": "TestExemptionLifecycle",
+		"delete": "TestExemptionDeleteOfOneAlreadyGoneSucceeds", "import": "TestExemptionImport",
+	},
+	"turbot_notification_plan": {
+		"create": "TestNotificationPlanCreateSendsOnlyWhatIsSet", "read": "TestNotificationPlanReadSetsState",
+		"update": "TestNotificationPlanUpdateSendsOnlyWhatChanged", "delete": "TestNotificationPlanDeleteOfAPlanThatIsNotTheDefaultOnlyDeletes",
+		"import": "TestNotificationPlanImport",
+	},
+	"turbot_notification_template": {
+		"create": "TestNotificationTemplateCreateForEachOfTheSevenCases", "read": "TestNotificationTemplateReadSetsState",
+		"update": "TestNotificationTemplateUpdateSendsOnlyWhatChanged", "delete": "TestNotificationTemplateDeleteOfOneThatIsNotTheDefaultOnlyDeletes",
+		"import": "TestNotificationTemplateImport",
+	},
+}
+
 // lifecycleTested is every resource that has lifecycle tests, by name.
 func lifecycleTested() map[string]bool {
 	tested := map[string]bool{}
 	for _, c := range lifecycleCases() {
 		tested[c.resource] = true
 	}
+	for name := range resourcesWithOwnLifecycleTests {
+		tested[name] = true
+	}
 	return tested
+}
+
+// A resource counts as having its own lifecycle tests only when it names a test of each operation, and each test it
+// names is a test in this package.
+func TestOwnLifecycleTestsExist(t *testing.T) {
+	tests := map[string]bool{}
+	packages, err := parser.ParseDir(token.NewFileSet(), ".", func(info os.FileInfo) bool { return strings.HasSuffix(info.Name(), "_test.go") }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range packages {
+		for _, file := range pkg.Files {
+			for _, decl := range file.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+					tests[fn.Name.Name] = true
+				}
+			}
+		}
+	}
+	for _, name := range sortedKeys(resourcesWithOwnLifecycleTests) {
+		named := resourcesWithOwnLifecycleTests[name]
+		for _, operation := range []string{"create", "read", "update", "delete", "import"} {
+			switch test := named[operation]; {
+			case test == "":
+				t.Errorf("%s names no test of its %s", name, operation)
+			case !tests[test]:
+				t.Errorf("%s names %s as the test of its %s, and this package has no such test", name, test, operation)
+			}
+		}
+		if _, ok := lifecycleCasesByName()[name]; ok {
+			t.Errorf("%s has a case in lifecycleCases as well as tests of its own: keep one", name)
+		}
+	}
+}
+
+func lifecycleCasesByName() map[string]bool {
+	byName := map[string]bool{}
+	for _, c := range lifecycleCases() {
+		byName[c.resource] = true
+	}
+	return byName
 }
 
 func TestEveryResourceHasLifecycleTestsOrIsListed(t *testing.T) {

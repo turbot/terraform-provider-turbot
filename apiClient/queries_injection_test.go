@@ -53,6 +53,8 @@ func allIdentifierBuilders() map[string]string {
 		"readNotificationTemplateQuery":           readNotificationTemplateQuery(),
 		"deleteNotificationTemplateMutation":      deleteNotificationTemplateMutation(),
 		"makeNotificationTemplateDefaultMutation": makeNotificationTemplateDefaultMutation(),
+		"readExemptionQuery":                      readExemptionQuery(),
+		"deleteExemptionMutation":                 deleteExemptionMutation(),
 	}
 }
 

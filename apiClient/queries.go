@@ -1195,3 +1195,68 @@ func makeNotificationTemplateDefaultMutation() string {
 	}
 }`
 }
+
+func createExemptionMutation() string {
+	return `mutation CreateExemption($input: CreateExemptionInput!) {
+	exemption: createExemption(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+// notFound: RETURN_NULL makes a missing exemption, or an id that is not one, arrive as
+// `exemption: null`, so "gone" is decided by the response shape and never by error text. The
+// exemption's guardrails come a page at a time: $paging is the `next` of the page before. Nothing
+// here is newer than Guardrails 5.61: the chosen notification plan is read from `data`, never from
+// `notificationPlan`, which 5.61 lacks.
+func readExemptionQuery() string {
+	return `query ReadExemption($id: ID!, $paging: String) {
+	exemption(id: $id, options: {notFound: RETURN_NULL}) {
+		title
+		description
+		resourceFilter
+		resourceFilterId
+		effect
+		reason
+		expires
+		data
+		turbot {
+			id
+			akas
+			tags
+		}
+		guardrails(paging: $paging) {
+			paging {
+				next
+			}
+			items {
+				turbot {
+					id
+				}
+			}
+		}
+	}
+}`
+}
+
+func updateExemptionMutation() string {
+	return `mutation UpdateExemption($input: UpdateExemptionInput!) {
+	exemption: updateExemption(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+func deleteExemptionMutation() string {
+	return `mutation DeleteExemption($id: ID!) {
+	exemption: deleteExemption(input: {id: $id}) {
+		turbot {
+			id
+		}
+	}
+}`
+}
