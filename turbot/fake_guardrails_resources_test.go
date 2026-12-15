@@ -145,6 +145,10 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 		return map[string]interface{}{alias: fakeProject(obj, root.kids)}, "", true
 	case "muteControl", "unmuteControl":
 		id := f.resolve(fmt.Sprint(input["id"]))
+		if input["id"] == nil {
+			// A control is also named by the resource it is on and its type.
+			id = f.controlOf(fmt.Sprint(input["resource"]), fmt.Sprint(input["controlType"]))
+		}
 		obj := f.objects[id]
 		if obj == nil {
 			return nil, fakeNotFound, true
@@ -372,4 +376,18 @@ func (f *fakeGuardrails) set(id, key string, value interface{}) {
 		f.t.Fatalf("fake Guardrails: set %s on %s: no such object", key, id)
 	}
 	obj[key] = value
+}
+
+// controlOf is the id of the control of a type on a resource, or "".
+func (f *fakeGuardrails) controlOf(resource, controlType string) string {
+	resourceID := f.resolve(resource)
+	for _, id := range f.sortedIDs() {
+		obj := f.objects[id]
+		meta, _ := obj["turbot"].(map[string]interface{})
+		kind, _ := obj["type"].(map[string]interface{})
+		if meta["resourceId"] == resourceID && kind["uri"] == controlType {
+			return id
+		}
+	}
+	return ""
 }
