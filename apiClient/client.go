@@ -37,6 +37,10 @@ type Client struct {
 
 	// inputFields remembers what introspection said about each input type: see InputFields.
 	inputFields inputFieldCache
+
+	// notificationsPreview remembers whether the Notifications preview is on: see
+	// NotificationsPreviewEnabled.
+	notificationsPreview featureFlagCache
 }
 
 func CreateClient(config ClientConfig) (*Client, error) {
