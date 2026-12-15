@@ -3,9 +3,6 @@ package turbot
 import (
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"strings"
@@ -14,7 +11,6 @@ import (
 
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/hashicorp/terraform/terraform"
-	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 )
 
@@ -38,20 +34,16 @@ type testGuardrailRequest struct {
 	Variables map[string]interface{} `json:"variables"`
 }
 
+// client is a client of the shared fake server (fake_guardrails_test.go), which gives each request to answer first.
 func (s *testGuardrailServer) client(t *testing.T) *apiClient.Client {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var request testGuardrailRequest
-		_ = json.Unmarshal(body, &request)
+	return newFakeGuardrails(t).answerBy(func(call fakeCall) (string, bool) {
+		request := testGuardrailRequest{Query: call.Query, Variables: call.Variables}
 		s.mu.Lock()
 		s.requests = append(s.requests, request)
 		s.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, s.answer(request))
-	}))
-	t.Cleanup(server.Close)
-	return &apiClient.Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
+		return s.answer(request), true
+	}).client()
 }
 
 func (s *testGuardrailServer) answer(request testGuardrailRequest) string {
