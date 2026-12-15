@@ -16,24 +16,16 @@ import (
 // Never add a name to this list: a new resource ships with its lifecycle tests.
 var resourcesWithoutLifecycleTests = []string{
 	"turbot_control_mute",
-	"turbot_file",
-	"turbot_folder",
 	"turbot_guardrail",
 	"turbot_mod",
-	"turbot_policy_pack",
 	"turbot_policy_pack_attachment",
-	"turbot_policy_setting",
-	"turbot_resource",
 	"turbot_shadow_resource",
-	"turbot_smart_folder",
 	"turbot_smart_folder_attachment",
-	"turbot_typed_filter",
-	"turbot_watch",
 }
 
 // countOfResourcesWithoutLifecycleTests is how many names the list holds. It is a number so the list cannot grow by
 // swapping one name for another: a change that adds one must raise this, and a review sees it.
-const countOfResourcesWithoutLifecycleTests = 14
+const countOfResourcesWithoutLifecycleTests = 6
 
 // lifecycleTested is every resource that has lifecycle tests, by name.
 func lifecycleTested() map[string]bool {

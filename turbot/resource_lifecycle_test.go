@@ -12,12 +12,20 @@ import (
 	"github.com/hashicorp/terraform/terraform"
 )
 
-// The lifecycle tests of the resources that manage who can sign in and what they can do. Each runs the whole life of a
-// resource, create, read, update, delete and import, against the fake Guardrails server (fake_guardrails_test.go) in
-// the test: no workspace and no credentials. The resources and what each sends are in identity_lifecycle_cases_test.go.
+// The lifecycle tests of the resources. Each runs the whole life of a resource, create, read, update, delete and
+// import, against the fake Guardrails server (fake_guardrails_test.go) in the test: no workspace and no credentials.
+// The resources and what each sends are in identity_lifecycle_cases_test.go (who can sign in and what they can do) and
+// platform_lifecycle_cases_test.go (the rest that fit this table). The resources whose life is not a create, an update
+// and a delete of one object (the mute of a control, a mod, the two attachments, a shadow resource) have their own tests
+// in special_lifecycle_test.go, which use the same fake and the same driver.
 //
 // The tests pin what each resource sends TODAY. Where the mutation changes (#263 moves the profile and the directory
 // deletes to their own mutations), the expectation in the case changes with it: that is how the move is proven.
+
+// lifecycleCases is every resource this table covers.
+func lifecycleCases() []lifecycleCase {
+	return append(identityLifecycleCases(), platformLifecycleCases()...)
+}
 
 // lifecycleChange is one argument changed in place, on top of every change before it.
 type lifecycleChange struct {
@@ -30,6 +38,10 @@ type lifecycleChange struct {
 	// provider sends none of it, and the next read brings back the old value, so the plan never settles. The test
 	// pins that, and the pull request that adds it reports it as a fault.
 	notSent bool
+	// also is a write the update sends before its own, and alsoInput the whole input it must carry, with the id the
+	// server gave the object (the file moves to its new parent with updateResource, then puts its content).
+	also      string
+	alsoInput map[string]interface{}
 }
 
 type lifecycleCase struct {
@@ -46,8 +58,14 @@ type lifecycleCase struct {
 	updateInput map[string]interface{}
 	// replace names the arguments whose change plans a replacement.
 	replace map[string]interface{}
-	// deleteKey is the key of the delete input that names the object: id, or activation.
+	// deleteKey is the key that names the object in the delete: id, or activation. A delete with no input variable
+	// (deleteSmartFolder(input: {id: $id})) carries it as a variable of its own.
 	deleteKey string
+	// read is the root field of the read, which the error test makes fail. It is resource unless the case says.
+	read string
+	// loseStateOnFailedUpdate is set for a resource whose update clears the id when the server refuses it, so a failed
+	// update drops the object from state. The test pins that, and the pull request that adds it reports it as a fault.
+	loseStateOnFailedUpdate bool
 	// secrets are the sensitive arguments and their configured values.
 	secrets map[string]string
 	// notRead are the arguments an import cannot bring back: Guardrails never returns them, or the provider does not
@@ -130,6 +148,11 @@ func (c lifecycleCase) server(t *testing.T) *fakeGuardrails {
 		"type":   map[string]interface{}{"uri": "tmod:@turbot/turbot#/resource/types/turbot"},
 		"turbot": map[string]interface{}{"id": lifecycleParentID, "akas": []interface{}{lifecycleParentAka}},
 	})
+	// The type Guardrails keeps every resource's type id on: a resource update reads its update schema.
+	f.add(map[string]interface{}{
+		"type":   map[string]interface{}{"uri": "tmod:@turbot/turbot#/resource/types/resourceType"},
+		"turbot": map[string]interface{}{"id": lifecycleTypeObjectID},
+	})
 	if c.fixtures != nil {
 		c.fixtures(f)
 	}
@@ -139,6 +162,8 @@ func (c lifecycleCase) server(t *testing.T) *fakeGuardrails {
 const (
 	lifecycleParentID  = "100"
 	lifecycleParentAka = "tmod:@turbot/turbot#/"
+	// lifecycleTypeObjectID is the resource type the fake gives every resource it creates.
+	lifecycleTypeObjectID = "9000"
 )
 
 // providers is the provider the Terraform test harness runs, configured to talk to the fake.
@@ -259,7 +284,7 @@ func lifecycleID(f *fakeGuardrails, before []string) string {
 	return ""
 }
 
-func TestIdentityLifecycle(t *testing.T) {
+func TestLifecycleWholeLife(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {
@@ -301,16 +326,24 @@ func TestIdentityLifecycle(t *testing.T) {
 						ExpectNonEmptyPlan: change.notSent,
 						PreConfig:          f.forget,
 						Check: func(*terraform.State) error {
-							if got := f.ops(); len(got) != 1 || got[0] != c.update {
-								return fmt.Errorf("changing %s sent %v, want [%s]", change.arg, got, c.update)
+							want := []string{c.update}
+							if change.also != "" {
+								want = []string{change.also, c.update}
+							}
+							if got := f.ops(); strings.Join(got, ",") != strings.Join(want, ",") {
+								return fmt.Errorf("changing %s sent %v, want %v", change.arg, got, want)
+							}
+							if change.also != "" && !jsonEqual(f.input(change.also), withID(change.alsoInput, id)) {
+								return fmt.Errorf("changing %s: %s sent\n%s\nwant\n%s", change.arg, change.also,
+									prettyJSON(f.input(change.also)), prettyJSON(withID(change.alsoInput, id)))
 							}
 							input := f.input(c.update)
 							if input["id"] != id {
 								return fmt.Errorf("%s was sent for %v, want %s", c.update, input["id"], id)
 							}
-							if !change.notSent && !jsonEqual(fakeLookup(input, change.sent), change.want) {
-								return fmt.Errorf("changing %s: %s sent %s = %s, want %s", change.arg, c.update, change.sent,
-									prettyJSON(fakeLookup(input, change.sent)), prettyJSON(change.want))
+							if got, sentIt := fakeLookupOK(input, change.sent); !change.notSent && (!sentIt || !jsonEqual(got, change.want)) {
+								return fmt.Errorf("changing %s: %s sent %s = %s (sent at all: %v), want %s", change.arg, c.update, change.sent,
+									prettyJSON(got), sentIt, prettyJSON(change.want))
 							}
 							// With every change in place, the update carries the whole of what the resource sends.
 							if i == len(c.changes)-1 && !jsonEqual(input, withID(c.updateInput, id)) {
@@ -340,6 +373,10 @@ func TestIdentityLifecycle(t *testing.T) {
 					}
 					key := c.deleteKey
 					input, _ := calls[0].Variables["input"].(map[string]interface{})
+					if input == nil {
+						// deleteSmartFolder(input: {id: $id}) names the object in a variable of its own.
+						input = calls[0].Variables
+					}
 					if input[key] != id || len(input) != 1 {
 						return fmt.Errorf("%s sent %v, want {%s: %s}", c.delete, input, key, id)
 					}
@@ -380,7 +417,7 @@ func (c lifecycleCase) created(t *testing.T) (*fakeGuardrails, *lifecycleDriver,
 
 // Changing any argument of a grant or a grant activation plans a replacement, and a resource that has an update plans
 // none for the arguments that can change in place.
-func TestIdentityReplacement(t *testing.T) {
+func TestLifecycleReplacement(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {
@@ -420,7 +457,7 @@ func TestIdentityReplacement(t *testing.T) {
 
 // After an import and a read, planning the configuration shows no change, apart from the arguments an import cannot
 // bring back. Each of those is named in the case, and the plan names exactly them.
-func TestIdentityImportThenPlan(t *testing.T) {
+func TestLifecycleImportThenPlan(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {
@@ -461,7 +498,7 @@ func TestIdentityImportThenPlan(t *testing.T) {
 }
 
 // An object deleted outside Terraform is planned for creation again, and the refresh does not fail.
-func TestIdentityDeletedOutsideTerraform(t *testing.T) {
+func TestLifecycleDeletedOutsideTerraform(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {
@@ -489,7 +526,7 @@ func TestIdentityDeletedOutsideTerraform(t *testing.T) {
 
 // An error from the server on create, update or delete reaches the person with the server's words, and a failed
 // delete leaves the resource in state. No secret appears in any of the messages.
-func TestIdentityServerErrors(t *testing.T) {
+func TestLifecycleServerErrors(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {
@@ -528,11 +565,14 @@ func TestIdentityServerErrors(t *testing.T) {
 					f.failOn(c.update, denied)
 					diff := d.plan(state, with(c.config, c.changes[0]))
 
-					_, err := d.p.Apply(d.info, state, diff)
+					after, err := d.p.Apply(d.info, state, diff)
 
 					noSecret(c.update, err)
 					if f.object(state.ID) == nil {
 						t.Errorf("a failed update lost the object")
+					}
+					if kept := after != nil && after.ID != ""; kept == c.loseStateOnFailedUpdate {
+						t.Errorf("after a failed update the resource is in state: %v, want %v", kept, !c.loseStateOnFailedUpdate)
 					}
 				})
 			}
@@ -571,6 +611,9 @@ func TestIdentityServerErrors(t *testing.T) {
 				if c.resource == "turbot_grant" {
 					read = "grant"
 				}
+				if c.read != "" {
+					read = c.read
+				}
 				f.failOn(read, denied)
 
 				refreshed, err := d.refresh(state)
@@ -585,7 +628,7 @@ func TestIdentityServerErrors(t *testing.T) {
 }
 
 // A sensitive argument keeps its configured value in state after a read, because Guardrails never returns it.
-func TestIdentitySecretsStayInState(t *testing.T) {
+func TestLifecycleSecretsStayInState(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		if len(c.secrets) == 0 {
@@ -625,7 +668,7 @@ func (c lifecycleCase) schema() map[string]*schema.Schema {
 
 // Every argument of each resource is configured by the case, changed by it, replaced by it, or skipped with a reason:
 // an argument added to a resource without a test fails here and is named.
-func TestIdentityCasesCoverEveryArgument(t *testing.T) {
+func TestLifecycleCasesCoverEveryArgument(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
 		t.Run(c.resource, func(t *testing.T) {

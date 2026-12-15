@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +43,17 @@ type fakeGuardrails struct {
 	errs    map[string]string
 	nextID  int
 
+	// What the resource tests set up beyond objects: the versions of each mod in the registry (key org/mod), how many
+	// reads still see an installed mod's old build, and how the attachment lists misbehave.
+	modVersions          map[string][]string
+	staleReads           int
+	staleBuildReads      map[string]int
+	builds               int
+	attachmentsLost      int  // attach writes that are answered and dropped
+	detachesLost         int  // detach writes that are answered and dropped
+	attachmentReadErrors int  // reads of an attachment list that fail
+	attachmentsTruncated bool // a list that says there is a next page
+
 	// answer is consulted before the built-in behaviour. It returns the whole response body and true to take over.
 	answer func(fakeCall) (string, bool)
 }
@@ -62,6 +74,9 @@ func newFakeGuardrails(t *testing.T) *fakeGuardrails {
 		akas:    map[string]string{},
 		errs:    map[string]string{},
 		nextID:  7000,
+
+		modVersions:     map[string][]string{},
+		staleBuildReads: map[string]int{},
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -102,6 +117,9 @@ func (f *fakeGuardrails) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if m := fakeRootField.FindStringSubmatch(request.Query); m != nil {
 		call.Op = m[2]
+	} else if root, _ := fakeSelection(request.Query); root != nil {
+		// A document whose root field takes more than one argument, or an inline one (deleteWatch(input: {id: $id})).
+		call.Op = root.name
 	}
 	f.mu.Lock()
 	f.calls = append(f.calls, call)
@@ -145,16 +163,26 @@ func (f *fakeGuardrails) handle(call fakeCall) (map[string]interface{}, string) 
 	if alias == "" {
 		alias = root.name
 	}
+	if data, failure, handled := f.handleMore(call, root, alias); handled {
+		return data, failure
+	}
 	var obj map[string]interface{}
 	switch {
 	case !call.Mutation:
 		id := f.resolve(fmt.Sprint(call.Variables["id"]))
 		if obj = f.objects[id]; obj == nil {
+			if strings.Contains(call.Query, "RETURN_NULL") {
+				// notFound: RETURN_NULL answers a missing object with null and no error.
+				return map[string]interface{}{alias: nil}, ""
+			}
 			return nil, fakeNotFound
 		}
-	case call.Op == "deleteResource", call.Op == "deleteGrant", call.Op == "deactivateGrant":
+	case fakeDeletes[call.Op]:
 		input, _ := call.Variables["input"].(map[string]interface{})
 		key := input["id"]
+		if key == nil {
+			key = call.Variables["id"] // deleteWatch(input: {id: $id})
+		}
 		if call.Op == "deactivateGrant" {
 			key = input["activation"]
 		}
@@ -176,6 +204,12 @@ func (f *fakeGuardrails) handle(call fakeCall) (map[string]interface{}, string) 
 		return nil, "fake Guardrails: no answer for " + call.Op
 	}
 	return map[string]interface{}{alias: fakeProject(obj, kids)}, ""
+}
+
+// fakeDeletes are the mutations that remove the object they name.
+var fakeDeletes = map[string]bool{
+	"deleteResource": true, "deleteGrant": true, "deactivateGrant": true, "deleteSmartFolder": true, "deleteWatch": true,
+	"deleteTypedFilter": true, "deletePolicySetting": true,
 }
 
 // fakeSecretInputs are the arguments Guardrails stores as secrets and never returns.
@@ -203,7 +237,7 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 	var obj map[string]interface{}
 	if id == "" {
 		id = f.newID()
-		obj = map[string]interface{}{"turbot": map[string]interface{}{"id": id}}
+		obj = map[string]interface{}{"turbot": map[string]interface{}{"id": id, "resourceTypeId": lifecycleTypeObjectID}}
 		if directoryType, ok := fakeComputedType[call.Op]; ok {
 			obj["directoryType"] = directoryType
 		}
@@ -212,6 +246,17 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 		obj = f.objects[id]
 	}
 	meta := obj["turbot"].(map[string]interface{})
+	if call.Op == "putResource" {
+		// A put replaces the data: what the input does not carry is gone.
+		for key := range obj {
+			if key != "turbot" && key != "type" {
+				delete(obj, key)
+			}
+		}
+	}
+	if f.storeSpecial(call, obj, meta, input) {
+		return obj
+	}
 	switch call.Op {
 	case "createGrant":
 		// A grant names its identity, resource, permission type and level by aka, and Guardrails keeps their ids.
@@ -231,16 +276,19 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 		case key == "type":
 			obj["type"] = map[string]interface{}{"uri": value}
 		case key == "parent":
-			if strings.HasPrefix(call.Op, "create") {
-				meta["parentId"] = f.resolve(fmt.Sprint(value))
+			meta["parentId"] = f.resolve(fmt.Sprint(value))
+		case key == "tags" || key == "akas":
+			meta[key] = value
+		case key == "metadata":
+			// What Guardrails keeps as the resource's own metadata: turbot.custom. A null removes a key.
+			custom, _ := meta["custom"].(map[string]interface{})
+			if custom == nil {
+				custom = map[string]interface{}{}
 			}
-		case key == "tags":
-			meta["tags"] = value
+			fakeMerge(custom, value)
+			meta["custom"] = custom
 		case key == "data":
-			data, _ := value.(map[string]interface{})
-			for dataKey, dataValue := range data {
-				obj[dataKey] = dataValue
-			}
+			fakeMerge(obj, value)
 		default:
 			if stored, ok := fakeStoredAs[call.Op][key]; ok {
 				key = stored
@@ -498,6 +546,15 @@ func fakeProject(obj map[string]interface{}, kids []*fakeField) map[string]inter
 		switch {
 		case kid.name == "get":
 			out[key] = fakeLookup(obj, kid.path)
+		case kid.name == "data" && len(kid.kids) == 0:
+			// The whole data of a resource: everything but the metadata and the type.
+			data := map[string]interface{}{}
+			for key, value := range obj {
+				if key != "turbot" && key != "type" {
+					data[key] = value
+				}
+			}
+			out[key] = data
 		case len(kid.kids) > 0:
 			if sub, ok := obj[kid.name].(map[string]interface{}); ok {
 				out[key] = fakeProject(sub, kid.kids)
@@ -512,13 +569,31 @@ func fakeProject(obj map[string]interface{}, kids []*fakeField) map[string]inter
 }
 
 func fakeLookup(obj map[string]interface{}, path string) interface{} {
+	value, _ := fakeLookupOK(obj, path)
+	return value
+}
+
+// fakeLookupOK is fakeLookup that also says whether every step of the path was there, so a key sent as null can be told
+// from a key not sent.
+func fakeLookupOK(obj map[string]interface{}, path string) (interface{}, bool) {
 	var current interface{} = obj
 	for _, part := range strings.Split(path, ".") {
+		if list, ok := current.([]interface{}); ok {
+			index, err := strconv.Atoi(part)
+			if err != nil || index < 0 || index >= len(list) {
+				return nil, false
+			}
+			current = list[index]
+			continue
+		}
 		m, ok := current.(map[string]interface{})
 		if !ok {
-			return nil
+			return nil, false
+		}
+		if _, there := m[part]; !there {
+			return nil, false
 		}
 		current = m[part]
 	}
-	return current
+	return current, true
 }
