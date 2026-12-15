@@ -2,6 +2,8 @@ package apiClient
 
 import (
 	"fmt"
+
+	errorsHandler "github.com/turbot/terraform-provider-turbot/errors"
 )
 
 func (client *Client) CreateGrant(input map[string]interface{}) (*TurbotGrantMetadata, error) {
@@ -49,6 +51,10 @@ func (client *Client) DeleteGrant(id string) error {
 func (client *Client) GrantExists(id string) (bool, error) {
 	grant, err := client.ReadGrant(id)
 	if err != nil {
+		// An object deleted outside Terraform is not an error: the refresh drops it from state, and the next plan creates it again.
+		if errorsHandler.NotFoundError(err) {
+			return false, nil
+		}
 		return false, err
 	}
 	exists := grant.Turbot.Id != ""

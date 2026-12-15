@@ -2,14 +2,11 @@ package turbot
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/hashicorp/terraform/helper/resource"
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/hashicorp/terraform/terraform"
-	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 )
 
@@ -168,14 +165,10 @@ func testAccCheckTypedFilterDestroy(s *terraform.State) error {
 	return nil
 }
 
+// typedFilterTestClient is a client of the shared fake server (fake_guardrails_test.go), which answers every request with body.
 func typedFilterTestClient(t *testing.T, body string) *apiClient.Client {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, body)
-	}))
-	t.Cleanup(server.Close)
-	return &apiClient.Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
+	return newFakeGuardrails(t).answerWith(body).client()
 }
 
 func typedFilterTestData(t *testing.T) *schema.ResourceData {

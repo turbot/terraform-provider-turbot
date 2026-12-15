@@ -190,6 +190,13 @@ var fakeComputedType = map[string]string{
 	"createTurbotDirectory": "turbot",
 }
 
+// fakeStoredAs is the name Guardrails stores an input under when it differs from the input's own: the Google client
+// id goes in as clientId and is stored as clientID, which is what the provider's read asks for.
+var fakeStoredAs = map[string]map[string]string{
+	"createGoogleDirectory": {"clientId": "clientID"},
+	"updateGoogleDirectory": {"clientId": "clientID"},
+}
+
 // store creates the object a write describes, or with an id merges the write into the stored one. The caller holds f.mu.
 func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} {
 	input, _ := call.Variables["input"].(map[string]interface{})
@@ -235,6 +242,9 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 				obj[dataKey] = dataValue
 			}
 		default:
+			if stored, ok := fakeStoredAs[call.Op][key]; ok {
+				key = stored
+			}
 			obj[key] = value
 		}
 	}

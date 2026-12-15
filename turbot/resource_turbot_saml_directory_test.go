@@ -4,21 +4,16 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"math/big"
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform/helper/resource"
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/hashicorp/terraform/terraform"
-	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 	"github.com/turbot/terraform-provider-turbot/errors"
 )
@@ -280,36 +275,24 @@ func samlDirectoryResponse(signRequests bool, signatureAlgorithm string) string 
 }
 
 // samlTestClient answers every SAML directory query and mutation with directory, and the parent akas lookup that
-// follows each of them. It returns the variables of each request it receives.
+// follows each of them, from the shared fake server (fake_guardrails_test.go). It returns the variables of each request
+// the server receives.
 func samlTestClient(t *testing.T, directory string) (*apiClient.Client, func() []map[string]interface{}) {
 	t.Helper()
-	var mu sync.Mutex
-	var received []map[string]interface{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Query     string
-			Variables map[string]interface{}
+	f := newFakeGuardrails(t).answerBy(func(call fakeCall) (string, bool) {
+		if strings.Contains(call.Query, "signRequests") {
+			return directory, true
 		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Errorf("decoding request: %s", err)
-		}
-		mu.Lock()
-		received = append(received, request.Variables)
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		if strings.Contains(request.Query, "signRequests") {
-			fmt.Fprint(w, directory)
-			return
-		}
-		fmt.Fprint(w, `{"data":{"resource":{"turbot":{"id":"173245961327617","akas":["tmod:@turbot/turbot#/"]}}}}`)
-	}))
-	t.Cleanup(server.Close)
+		return `{"data":{"resource":{"turbot":{"id":"173245961327617","akas":["tmod:@turbot/turbot#/"]}}}}`, true
+	})
 	requests := func() []map[string]interface{} {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]map[string]interface{}(nil), received...)
+		var received []map[string]interface{}
+		for _, call := range f.recorded() {
+			received = append(received, call.Variables)
+		}
+		return received
 	}
-	return &apiClient.Client{Graphql: graphql.NewClient(server.URL + "/graphql")}, requests
+	return f.client(), requests
 }
 
 func samlTestData(t *testing.T, raw map[string]interface{}) *schema.ResourceData {

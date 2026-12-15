@@ -55,9 +55,13 @@ type lifecycleCase struct {
 	// notRead are the arguments an import cannot bring back: Guardrails never returns them, or the provider does not
 	// read them. The test names each one and shows planning the same configuration after an import offers to set them.
 	notRead []string
-	// importOnly are the arguments the imported state differs in from the state a create wrote, for a reason the case
-	// gives. They are left out of the import comparison, never silently.
+	// importIgnore are the arguments the imported state holds differently from the state a create wrote, for a reason the
+	// case gives. The import comparison leaves them out, and afterImport says what the state holds for each instead.
 	importIgnore []string
+	afterImport  map[string]string
+	// skip names the arguments no test changes, and why: a deprecated argument the provider never sends, or one a fault
+	// stops from working. The test of the cases fails for an argument that is in none of config, changes, replace and skip.
+	skip map[string]string
 	// fixtures put the objects the configuration points at on the fake server, and say which ids they were given.
 	fixtures func(f *fakeGuardrails)
 }
@@ -372,4 +376,312 @@ func attrChecks(address string, attrs map[string]string) []resource.TestCheckFun
 		checks = append(checks, resource.TestCheckResourceAttr(address, k, attrs[k]))
 	}
 	return checks
+}
+
+// created applies the case's configuration and returns the state, with the fake ready for the next call.
+func (c lifecycleCase) created(t *testing.T) (*fakeGuardrails, *lifecycleDriver, *terraform.InstanceState) {
+	t.Helper()
+	f := c.server(t)
+	d := c.driver(t, f)
+	state, err := d.create(c.config)
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	if state == nil || state.ID == "" {
+		t.Fatalf("create left no id in state: %v", state)
+	}
+	f.forget()
+	return f, d, state
+}
+
+// Changing any argument of a grant or a grant activation plans a replacement, and a resource that has an update plans
+// none for the arguments that can change in place.
+func TestIdentityReplacement(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		t.Run(c.resource, func(t *testing.T) {
+			_, d, state := c.created(t)
+
+			if c.update == "" {
+				// Every argument forces a new resource: the configuration holds only arguments the replace list names.
+				for arg := range c.config {
+					if _, ok := c.replace[arg]; !ok {
+						t.Errorf("%s has no update, so a change to %s must replace it, and the case names no new value for it", c.resource, arg)
+					}
+				}
+			}
+			args := make([]string, 0, len(c.replace))
+			for arg := range c.replace {
+				args = append(args, arg)
+			}
+			sort.Strings(args)
+			for _, arg := range args {
+				diff := d.plan(state, with(c.config, lifecycleChange{arg: arg, value: c.replace[arg]}))
+				if diff == nil || !diff.RequiresNew() {
+					t.Errorf("changing %s must plan a replacement, the plan is %v", arg, changedAttributes(diff))
+				}
+			}
+			for _, change := range c.changes {
+				diff := d.plan(state, with(c.config, change))
+				if diff != nil && diff.RequiresNew() {
+					t.Errorf("changing %s must update in place, but the plan replaces the resource", change.arg)
+				}
+			}
+			if diff := d.plan(state, c.config); !diff.Empty() {
+				t.Errorf("planning the configuration that made the resource must show no change, got %v", changedAttributes(diff))
+			}
+		})
+	}
+}
+
+// After an import and a read, planning the configuration shows no change, apart from the arguments an import cannot
+// bring back. Each of those is named in the case, and the plan names exactly them.
+func TestIdentityImportThenPlan(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		t.Run(c.resource, func(t *testing.T) {
+			f, d, created := c.created(t)
+
+			imported, err := d.p.ImportState(d.info, created.ID)
+			if err != nil || len(imported) != 1 {
+				t.Fatalf("import: %v, %v", imported, err)
+			}
+			state, err := d.refresh(imported[0])
+			if err != nil || state == nil {
+				t.Fatalf("read after import: %v, %v", state, err)
+			}
+			if state.ID != created.ID {
+				t.Errorf("the import has id %q, want %q", state.ID, created.ID)
+			}
+			if got := f.ops(); len(got) != 0 {
+				t.Errorf("an import and a read wrote %v", got)
+			}
+
+			for arg, want := range c.afterImport {
+				if got := state.Attributes[arg]; got != want {
+					t.Errorf("after an import and a read, %s is %q, want %q", arg, got, want)
+				}
+			}
+			for _, arg := range c.notRead {
+				if got := state.Attributes[arg]; got != "" {
+					t.Errorf("%s is listed as one an import cannot bring back, but the state holds %q after it", arg, got)
+				}
+			}
+			want := append([]string(nil), c.notRead...)
+			sort.Strings(want)
+			if got := plannedArguments(d.plan(state, c.config)); strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Errorf("planning after an import changes %v, want only the arguments an import cannot bring back: %v", got, want)
+			}
+		})
+	}
+}
+
+// An object deleted outside Terraform is planned for creation again, and the refresh does not fail.
+func TestIdentityDeletedOutsideTerraform(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		t.Run(c.resource, func(t *testing.T) {
+			f, d, state := c.created(t)
+			f.remove(state.ID)
+
+			refreshed, err := d.refresh(state)
+
+			if err != nil {
+				t.Fatalf("the refresh of an object deleted outside Terraform failed: %s", err)
+			}
+			if refreshed != nil {
+				t.Fatalf("the refresh must drop the object from state, it kept id %q", refreshed.ID)
+			}
+			diff := d.plan(nil, c.config)
+			if diff.Empty() {
+				t.Fatalf("the plan after the object was deleted must create it again")
+			}
+			if got := f.ops(); len(got) != 0 {
+				t.Errorf("a refresh wrote %v", got)
+			}
+		})
+	}
+}
+
+// An error from the server on create, update or delete reaches the person with the server's words, and a failed
+// delete leaves the resource in state. No secret appears in any of the messages.
+func TestIdentityServerErrors(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		t.Run(c.resource, func(t *testing.T) {
+			const denied = "Forbidden: Insufficient permissions for resource 100"
+			noSecret := func(op string, err error) {
+				t.Helper()
+				if err == nil {
+					t.Fatalf("%s: the server's error did not reach the person", op)
+				}
+				if !strings.Contains(err.Error(), denied) {
+					t.Errorf("%s: the error %q does not carry the server's message", op, err)
+				}
+				for arg, secret := range c.secrets {
+					if strings.Contains(err.Error(), secret) {
+						t.Errorf("%s: the error names the value of %s: %s", op, arg, err)
+					}
+				}
+			}
+
+			t.Run("create", func(t *testing.T) {
+				f := c.server(t)
+				d := c.driver(t, f)
+				f.failOn(c.create, denied)
+
+				state, err := d.create(c.config)
+
+				noSecret(c.create, err)
+				if state != nil && state.ID != "" {
+					t.Errorf("a failed create left id %q in state", state.ID)
+				}
+			})
+
+			if c.update != "" {
+				t.Run("update", func(t *testing.T) {
+					f, d, state := c.created(t)
+					f.failOn(c.update, denied)
+					diff := d.plan(state, with(c.config, c.changes[0]))
+
+					_, err := d.p.Apply(d.info, state, diff)
+
+					noSecret(c.update, err)
+					if f.object(state.ID) == nil {
+						t.Errorf("a failed update lost the object")
+					}
+				})
+			}
+
+			t.Run("delete", func(t *testing.T) {
+				f, d, state := c.created(t)
+				f.failOn(c.delete, denied)
+
+				after, err := d.destroy(state)
+
+				noSecret(c.delete, err)
+				if after == nil || after.ID != state.ID {
+					t.Errorf("a failed delete must leave the resource in state, got %v", after)
+				}
+				if !f.has(state.ID) {
+					t.Errorf("the failed delete removed the object")
+				}
+
+				// Once the server answers again, the delete goes through and the state is gone.
+				f.healOp(c.delete)
+				after, err = d.destroy(after)
+				if err != nil {
+					t.Fatalf("delete after the server recovered: %s", err)
+				}
+				if after != nil && after.ID != "" {
+					t.Errorf("the delete left id %q in state", after.ID)
+				}
+				if f.has(state.ID) {
+					t.Errorf("the delete left the object on the server")
+				}
+			})
+
+			t.Run("read", func(t *testing.T) {
+				f, d, state := c.created(t)
+				read := map[bool]string{true: "activeGrant", false: "resource"}[c.resource == "turbot_grant_activation"]
+				if c.resource == "turbot_grant" {
+					read = "grant"
+				}
+				f.failOn(read, denied)
+
+				refreshed, err := d.refresh(state)
+
+				noSecret("read", err)
+				if refreshed != nil && refreshed.ID == "" {
+					t.Errorf("a failed read must not drop the resource from state")
+				}
+			})
+		})
+	}
+}
+
+// A sensitive argument keeps its configured value in state after a read, because Guardrails never returns it.
+func TestIdentitySecretsStayInState(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		if len(c.secrets) == 0 {
+			continue
+		}
+		t.Run(c.resource, func(t *testing.T) {
+			_, d, state := c.created(t)
+
+			for arg, secret := range c.secrets {
+				if got := state.Attributes[arg]; got != secret {
+					t.Errorf("after the create, %s in state is %q, want the configured value", arg, got)
+				}
+			}
+			for round := 1; round <= 2; round++ {
+				var err error
+				if state, err = d.refresh(state); err != nil {
+					t.Fatalf("read %d: %s", round, err)
+				}
+				for arg, secret := range c.secrets {
+					if got := state.Attributes[arg]; got != secret {
+						t.Errorf("after read %d, %s in state is %q, want the configured value", round, arg, got)
+					}
+				}
+			}
+			for arg := range c.secrets {
+				if !c.schema()[arg].Sensitive {
+					t.Errorf("%s holds a secret and must be Sensitive", arg)
+				}
+			}
+		})
+	}
+}
+
+func (c lifecycleCase) schema() map[string]*schema.Schema {
+	return Provider().(*schema.Provider).ResourcesMap[c.resource].Schema
+}
+
+// Every argument of each resource is configured by the case, changed by it, replaced by it, or skipped with a reason:
+// an argument added to a resource without a test fails here and is named.
+func TestIdentityCasesCoverEveryArgument(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		t.Run(c.resource, func(t *testing.T) {
+			named := map[string]bool{}
+			for arg := range c.config {
+				named[arg] = true
+			}
+			for _, change := range c.changes {
+				named[change.arg] = true
+			}
+			for arg := range c.replace {
+				named[arg] = true
+			}
+			for arg, reason := range c.skip {
+				if reason == "" {
+					t.Errorf("%s is skipped with no reason", arg)
+				}
+				if named[arg] {
+					t.Errorf("%s is skipped and also tested", arg)
+				}
+				named[arg] = true
+			}
+			for arg, s := range c.schema() {
+				if s.Computed && !s.Optional {
+					continue // set by Guardrails, never by the configuration
+				}
+				if !named[arg] {
+					t.Errorf("no lifecycle test sets %s: configure it, change it, replace it, or skip it with a reason", arg)
+				}
+			}
+			for arg := range named {
+				if _, ok := c.schema()[arg]; !ok {
+					t.Errorf("%s is not an argument of %s", arg, c.resource)
+				}
+			}
+			for _, arg := range c.notRead {
+				if _, ok := c.schema()[arg]; !ok {
+					t.Errorf("%s is not an argument of %s", arg, c.resource)
+				}
+			}
+		})
+	}
 }
