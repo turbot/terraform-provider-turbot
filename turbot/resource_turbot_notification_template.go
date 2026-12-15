@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
+	"github.com/turbot/terraform-provider-turbot/helpers"
 )
 
 const notificationTemplateResourceName = "turbot_notification_template"
@@ -84,7 +85,7 @@ func resourceTurbotNotificationTemplateCustomizeDiff(d *schema.ResourceDiff, met
 	}
 	sender := d.Get("sender").(string)
 	if sender == "slack" && d.NewValueKnown("kind") {
-		if kind := d.Get("kind").(string); kind != "" && !contains(notificationSlackKinds, kind) {
+		if kind := d.Get("kind").(string); kind != "" && !helpers.SliceContains(notificationSlackKinds, kind) {
 			return fmt.Errorf("a Slack template is for the %s kinds only: kind %q is sent by email. Set sender to \"email\", or kind to one of %s", strings.Join(notificationSlackKinds, " and "), kind, strings.Join(notificationSlackKinds, ", "))
 		}
 	}
@@ -99,15 +100,6 @@ func resourceTurbotNotificationTemplateCustomizeDiff(d *schema.ResourceDiff, met
 		return fmt.Errorf("subject is required on an email template. Set subject, or set sender to \"slack\"")
 	}
 	return nil
-}
-
-func contains(list []string, item string) bool {
-	for _, element := range list {
-		if element == item {
-			return true
-		}
-	}
-	return false
 }
 
 func notificationTemplateCreateInput(d *schema.ResourceData) map[string]interface{} {
@@ -176,6 +168,11 @@ func resourceTurbotNotificationTemplateCreate(d *schema.ResourceData, meta inter
 func resourceTurbotNotificationTemplateRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 
+	// On a server without templates, or with the preview off, a refresh says so in the provider's
+	// words and leaves state as it was, never in GraphQL's.
+	if err := client.RequireNotificationTemplates(notificationTemplateResourceName); err != nil {
+		return err
+	}
 	template, err := client.ReadNotificationTemplate(d.Id())
 	if err != nil {
 		// Only an answer of null drops the template from state. A read that fails any other way
@@ -279,6 +276,9 @@ func resourceTurbotNotificationTemplateDelete(d *schema.ResourceData, meta inter
 func resourceTurbotNotificationTemplateImport(d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	client := meta.(*apiClient.Client)
 
+	if err := client.RequireNotificationTemplates(notificationTemplateResourceName); err != nil {
+		return nil, err
+	}
 	template, err := client.ReadNotificationTemplate(d.Id())
 	if err != nil {
 		if apiClient.IsNotificationTemplateNotFound(err) {

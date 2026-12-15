@@ -2,6 +2,7 @@ package turbot
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
@@ -47,8 +48,6 @@ func dataSourceTurbotNotificationPlanRead(d *schema.ResourceData, meta interface
 	id, title := d.Get("id").(string), d.Get("title").(string)
 	var plan *apiClient.NotificationPlan
 	switch {
-	case id != "" && title != "":
-		return fmt.Errorf("set id or title, not both")
 	case id != "":
 		var err error
 		if plan, err = client.ReadNotificationPlan(id); err != nil {
@@ -64,7 +63,7 @@ func dataSourceTurbotNotificationPlanRead(d *schema.ResourceData, meta interface
 		}
 		var matches []*apiClient.NotificationPlan
 		for i := range plans {
-			if plans[i].Title == notificationTrim(title) {
+			if plans[i].Title == strings.TrimSpace(title) {
 				matches = append(matches, &plans[i])
 			}
 		}

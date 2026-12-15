@@ -8,10 +8,6 @@ import (
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 )
 
-func notificationTrim(text string) string {
-	return strings.TrimSpace(text)
-}
-
 func dataSourceTurbotNotificationTemplate() *schema.Resource {
 	return &schema.Resource{
 		Read: dataSourceTurbotNotificationTemplateRead,
@@ -82,7 +78,7 @@ func dataSourceTurbotNotificationTemplateRead(d *schema.ResourceData, meta inter
 		var matches []*apiClient.NotificationTemplate
 		for i := range templates {
 			candidate := &templates[i]
-			if candidate.Title == notificationTrim(title) && (kind == "" || candidate.Kind == kind) && (sender == "" || candidate.Sender == sender) {
+			if candidate.Title == strings.TrimSpace(title) && (kind == "" || candidate.Kind == kind) && (sender == "" || candidate.Sender == sender) {
 				matches = append(matches, candidate)
 			}
 		}

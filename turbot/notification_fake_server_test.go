@@ -14,6 +14,7 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
+	"github.com/turbot/terraform-provider-turbot/helpers"
 )
 
 // fakeNotificationServer is a Guardrails API with notification plans and templates, kept in memory.
@@ -151,7 +152,7 @@ func (t *fakeTemplate) json() map[string]interface{} {
 
 func (s *fakeNotificationServer) findPlan(id string) *fakePlan {
 	for _, p := range s.plans {
-		if p.Id == id || contains(p.Akas, id) {
+		if p.Id == id || helpers.SliceContains(p.Akas, id) {
 			return p
 		}
 	}
@@ -160,7 +161,7 @@ func (s *fakeNotificationServer) findPlan(id string) *fakePlan {
 
 func (s *fakeNotificationServer) findTemplate(id string) *fakeTemplate {
 	for _, t := range s.templates {
-		if t.Id == id || contains(t.Akas, id) {
+		if t.Id == id || helpers.SliceContains(t.Akas, id) {
 			return t
 		}
 	}

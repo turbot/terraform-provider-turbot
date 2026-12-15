@@ -168,6 +168,11 @@ func resourceTurbotNotificationPlanCreate(d *schema.ResourceData, meta interface
 func resourceTurbotNotificationPlanRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 
+	// On a server without plans, or with the preview off, a refresh says so in the provider's words
+	// and leaves state as it was, never in GraphQL's.
+	if err := client.RequireNotificationPlans(notificationPlanResourceName); err != nil {
+		return err
+	}
 	plan, err := client.ReadNotificationPlan(d.Id())
 	if err != nil {
 		// Only an answer of null drops the plan from state. A read that fails any other way
@@ -206,7 +211,7 @@ func notificationPlanRemindersText(client *apiClient.Client, plan *apiClient.Not
 		shipped, err := client.ReadNotificationPlan(apiClient.BuiltInNotificationPlanAka(plan.Kind))
 		switch {
 		case err == nil:
-			if notificationDataSame(shipped.Reminders, plan.Reminders) {
+			if reflect.DeepEqual(shipped.Reminders, plan.Reminders) {
 				if prior != "" && notificationDataEqual(prior, notificationDataText(plan.Reminders, "")) {
 					return prior, nil
 				}
@@ -217,10 +222,6 @@ func notificationPlanRemindersText(client *apiClient.Client, plan *apiClient.Not
 		}
 	}
 	return notificationDataText(plan.Reminders, prior), nil
-}
-
-func notificationDataSame(a, b interface{}) bool {
-	return reflect.DeepEqual(a, b)
 }
 
 func resourceTurbotNotificationPlanUpdate(d *schema.ResourceData, meta interface{}) error {
@@ -296,6 +297,9 @@ func resourceTurbotNotificationPlanDelete(d *schema.ResourceData, meta interface
 func resourceTurbotNotificationPlanImport(d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	client := meta.(*apiClient.Client)
 
+	if err := client.RequireNotificationPlans(notificationPlanResourceName); err != nil {
+		return nil, err
+	}
 	plan, err := client.ReadNotificationPlan(d.Id())
 	if err != nil {
 		if apiClient.IsNotificationPlanNotFound(err) {

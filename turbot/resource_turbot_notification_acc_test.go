@@ -2,6 +2,7 @@ package turbot
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 
@@ -13,7 +14,74 @@ import (
 // These run against a workspace whose Guardrails is 5.63 or later, with the Notifications preview
 // (feature flag NOTIFICATIONS_V2) on. A person runs them: they need TF_ACC=1 and a live workspace.
 // Every title starts with tf-acc-, no plan is named by a guardrail or an exemption, and the default
-// of each kind is checked to be the built-in one again when the test ends.
+// of each plan kind and each template case is read first and put back when the test ends, so a
+// workspace's own defaults survive a run.
+
+// testAccNotificationClient is a client of its own, for what the tests do outside Terraform.
+func testAccNotificationClient(t *testing.T) *apiClient.Client {
+	t.Helper()
+	client, err := apiClient.CreateClient(apiClient.ClientConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+// testAccKeepNotificationPlanDefaults reads the default plan of each kind (kind to id) and makes it
+// the default again when the test ends, after Terraform has destroyed what the test made.
+func testAccKeepNotificationPlanDefaults(t *testing.T) map[string]string {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests need TF_ACC and a workspace")
+	}
+	client := testAccNotificationClient(t)
+	plans, err := client.ListNotificationPlans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string]string{}
+	for _, plan := range plans {
+		if plan.IsDefault {
+			defaults[plan.Kind] = plan.Id
+		}
+	}
+	t.Cleanup(func() {
+		for kind, id := range defaults {
+			if err := client.MakeNotificationPlanDefault(id); err != nil {
+				t.Errorf("putting back the default %s plan %s: %s", kind, id, err)
+			}
+		}
+	})
+	return defaults
+}
+
+// testAccKeepNotificationTemplateDefaults is the same for the default template of each kind and
+// sender (keyed kind/sender).
+func testAccKeepNotificationTemplateDefaults(t *testing.T) map[string]string {
+	t.Helper()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests need TF_ACC and a workspace")
+	}
+	client := testAccNotificationClient(t)
+	templates, err := client.ListNotificationTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string]string{}
+	for _, template := range templates {
+		if template.IsDefault {
+			defaults[template.Kind+"/"+template.Sender] = template.Id
+		}
+	}
+	t.Cleanup(func() {
+		for key, id := range defaults {
+			if err := client.MakeNotificationTemplateDefault(id); err != nil {
+				t.Errorf("putting back the default template %s (%s): %s", key, id, err)
+			}
+		}
+	})
+	return defaults
+}
 
 func testAccNotificationPlanConfig(kind, title, description, rules, reminders, isDefault string) string {
 	extra := ""
@@ -58,28 +126,37 @@ func testAccCheckNotificationPlanDefault(name string, want bool) resource.TestCh
 	}
 }
 
-// testAccCheckNotificationPlanDestroy checks both kinds have their built-in plan as the
-// default again, and the plan named by the state is gone.
-func testAccCheckNotificationPlanDestroy(s *terraform.State) error {
-	client := testAccProvider.Meta().(*apiClient.Client)
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "turbot_notification_plan" {
-			continue
+// testAccCheckNotificationPlanDestroy checks the plans the test made are gone, and that each kind's
+// default is a plan that was there before the test: the one that was the default, or the built-in
+// plan, which a destroyed default leaves behind.
+func testAccCheckNotificationPlanDestroy(before map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		client := testAccProvider.Meta().(*apiClient.Client)
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != "turbot_notification_plan" {
+				continue
+			}
+			if _, err := client.ReadNotificationPlan(rs.Primary.ID); !apiClient.IsNotificationPlanNotFound(err) {
+				return fmt.Errorf("expected notification plan %s to be gone, got %v", rs.Primary.ID, err)
+			}
 		}
-		if _, err := client.ReadNotificationPlan(rs.Primary.ID); !apiClient.IsNotificationPlanNotFound(err) {
-			return fmt.Errorf("expected notification plan %s to be gone, got %v", rs.Primary.ID, err)
+		for _, kind := range notificationPlanKinds {
+			builtIn, err := client.ReadNotificationPlan(apiClient.BuiltInNotificationPlanAka(kind))
+			if err != nil {
+				return err
+			}
+			plans, err := client.ListNotificationPlans()
+			if err != nil {
+				return err
+			}
+			for _, plan := range plans {
+				if plan.Kind == kind && plan.IsDefault && plan.Id != builtIn.Id && plan.Id != before[kind] {
+					return fmt.Errorf("the default %s plan is %s, which the test made", kind, plan.Id)
+				}
+			}
 		}
+		return nil
 	}
-	for _, kind := range notificationPlanKinds {
-		builtIn, err := client.ReadNotificationPlan(apiClient.BuiltInNotificationPlanAka(kind))
-		if err != nil {
-			return err
-		}
-		if !builtIn.IsDefault {
-			return fmt.Errorf("the built-in %s plan is not the default again", kind)
-		}
-	}
-	return nil
 }
 
 func testAccDeleteNotificationPlan(t *testing.T, id string) {
@@ -94,10 +171,11 @@ func TestAccNotificationPlan(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			name := "turbot_notification_plan.test"
 			var originalId string
+			defaults := testAccKeepNotificationPlanDefaults(t)
 			resource.Test(t, resource.TestCase{
 				PreCheck:     func() { testAccPreCheck(t) },
 				Providers:    testAccProviders,
-				CheckDestroy: testAccCheckNotificationPlanDestroy,
+				CheckDestroy: testAccCheckNotificationPlanDestroy(defaults),
 				Steps: []resource.TestStep{
 					{
 						Config: testAccNotificationPlanConfig(kind, "tf-acc-plan", "", testAccPlanRules, "", ""),
@@ -186,10 +264,11 @@ data "turbot_notification_plan" "mine" {
 	title = turbot_notification_plan.test.title
 }
 `
+	defaults := testAccKeepNotificationPlanDefaults(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
 		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckNotificationPlanDestroy,
+		CheckDestroy: testAccCheckNotificationPlanDestroy(defaults),
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -261,26 +340,32 @@ func testAccCheckNotificationTemplateDefault(name string, want bool) resource.Te
 	}
 }
 
-func testAccCheckNotificationTemplateDestroy(s *terraform.State) error {
-	client := testAccProvider.Meta().(*apiClient.Client)
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "turbot_notification_template" {
-			continue
+// testAccCheckNotificationTemplateDestroy checks the templates the test made are gone, and that the
+// default of each case is a template that was there before the test: the one that was the default,
+// or the shipped template, which a destroyed default leaves behind.
+func testAccCheckNotificationTemplateDestroy(before map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		client := testAccProvider.Meta().(*apiClient.Client)
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != "turbot_notification_template" {
+				continue
+			}
+			if _, err := client.ReadNotificationTemplate(rs.Primary.ID); !apiClient.IsNotificationTemplateNotFound(err) {
+				return fmt.Errorf("expected notification template %s to be gone, got %v", rs.Primary.ID, err)
+			}
 		}
-		if _, err := client.ReadNotificationTemplate(rs.Primary.ID); !apiClient.IsNotificationTemplateNotFound(err) {
-			return fmt.Errorf("expected notification template %s to be gone, got %v", rs.Primary.ID, err)
-		}
-	}
-	for _, c := range testTemplateCases {
-		shipped, err := client.ReadNotificationTemplate(apiClient.ShippedNotificationTemplateAka(c.kind, c.sender))
+		templates, err := client.ListNotificationTemplates()
 		if err != nil {
 			return err
 		}
-		if !shipped.IsDefault {
-			return fmt.Errorf("the shipped %s template for %s is not the default again", c.kind, c.sender)
+		for _, template := range templates {
+			key := template.Kind + "/" + template.Sender
+			if template.IsDefault && !template.Shipped && template.Id != before[key] {
+				return fmt.Errorf("the default template for %s is %s, which the test made", key, template.Id)
+			}
 		}
+		return nil
 	}
-	return nil
 }
 
 func testAccDeleteNotificationTemplate(t *testing.T, id string) {
@@ -298,6 +383,7 @@ func TestAccNotificationTemplate(t *testing.T) {
 		t.Run(c.kind+"/"+c.sender, func(t *testing.T) {
 			name := "turbot_notification_template.test"
 			var originalId string
+			defaults := testAccKeepNotificationTemplateDefaults(t)
 			config := func(title, description, text, isDefault string) string {
 				return testAccNotificationTemplateConfig("test", title, description, c.kind, c.sender,
 					testAccNotificationTemplateSubject(c.sender, text), testAccNotificationTemplateBody(c.sender, text), isDefault)
@@ -305,7 +391,7 @@ func TestAccNotificationTemplate(t *testing.T) {
 			resource.Test(t, resource.TestCase{
 				PreCheck:     func() { testAccPreCheck(t) },
 				Providers:    testAccProviders,
-				CheckDestroy: testAccCheckNotificationTemplateDestroy,
+				CheckDestroy: testAccCheckNotificationTemplateDestroy(defaults),
 				Steps: []resource.TestStep{
 					{
 						Config: config("tf-acc-template", "", "first", ""),
@@ -364,14 +450,15 @@ func TestAccNotificationTemplate(t *testing.T) {
 }
 
 // Kind and sender update in place, the default of a case refuses both, and a shipped template is
-// read with the data source and never imported.
+// never imported.
 func TestAccNotificationTemplateKindAndSender(t *testing.T) {
 	name := "turbot_notification_template.test"
 	var originalId string
+	defaults := testAccKeepNotificationTemplateDefaults(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
 		Providers:    testAccProviders,
-		CheckDestroy: testAccCheckNotificationTemplateDestroy,
+		CheckDestroy: testAccCheckNotificationTemplateDestroy(defaults),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccNotificationTemplateConfig("test", "tf-acc-template-kind", "", "episode", "email", "one", "<p>one</p>", ""),

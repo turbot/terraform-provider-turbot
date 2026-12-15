@@ -649,3 +649,35 @@ func TestNotificationTemplateDataSourceWithoutPermissionHasNoText(t *testing.T) 
 		t.Fatalf("subject %q body %q", d.Get("subject"), d.Get("body"))
 	}
 }
+
+// A template already in state, refreshed on a server that has lost its templates or its preview, is
+// told so in the provider's words, and stays in state.
+func TestNotificationTemplateReadAndImportOnAnUnsupportedServerSaySoAndKeepState(t *testing.T) {
+	for name, setup := range map[string]struct {
+		configure func(*fakeNotificationServer)
+		want      string
+	}{
+		"no templates in the API": {func(s *fakeNotificationServer) { s.supported = false; s.version = "5.62.0" }, "turbot_notification_template needs Guardrails 5.63 or later. This workspace runs 5.62.0, whose API has no notification templates."},
+		"preview off":             {func(s *fakeNotificationServer) { s.previewOn = false }, apiClient.NotificationsPreviewOffMessage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newFakeNotificationServer()
+			setup.configure(server)
+			client := server.client(t)
+			d := schema.TestResourceDataRaw(t, resourceTurbotNotificationTemplate().Schema, testTemplateRaw(nil))
+			d.SetId("template-1")
+
+			readErr := resourceTurbotNotificationTemplateRead(d, client)
+			_, importErr := resourceTurbotNotificationTemplateImport(d, client)
+
+			for what, err := range map[string]error{"read": readErr, "import": importErr} {
+				if err == nil || err.Error() != setup.want {
+					t.Fatalf("%s: got %v, want %q", what, err, setup.want)
+				}
+			}
+			if d.Id() != "template-1" {
+				t.Fatalf("a refused refresh never drops a template from state, got id %q", d.Id())
+			}
+		})
+	}
+}

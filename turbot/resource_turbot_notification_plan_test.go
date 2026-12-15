@@ -940,3 +940,35 @@ func TestNotificationPlanIsRegisteredWithItsDataSource(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A plan already in state, refreshed on a server that has lost its plans or its preview, is told so
+// in the provider's words, and stays in state.
+func TestNotificationPlanReadAndImportOnAnUnsupportedServerSaySoAndKeepState(t *testing.T) {
+	for name, setup := range map[string]struct {
+		configure func(*fakeNotificationServer)
+		want      string
+	}{
+		"no plans in the API": {func(s *fakeNotificationServer) { s.supported = false; s.version = "5.62.0" }, "turbot_notification_plan needs Guardrails 5.63 or later. This workspace runs 5.62.0, whose API has no notification plans."},
+		"preview off":         {func(s *fakeNotificationServer) { s.previewOn = false }, apiClient.NotificationsPreviewOffMessage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newFakeNotificationServer()
+			setup.configure(server)
+			client := server.client(t)
+			d := schema.TestResourceDataRaw(t, resourceTurbotNotificationPlan().Schema, testPlanRaw(nil))
+			d.SetId("plan-1")
+
+			readErr := resourceTurbotNotificationPlanRead(d, client)
+			_, importErr := resourceTurbotNotificationPlanImport(d, client)
+
+			for what, err := range map[string]error{"read": readErr, "import": importErr} {
+				if err == nil || err.Error() != setup.want {
+					t.Fatalf("%s: got %v, want %q", what, err, setup.want)
+				}
+			}
+			if d.Id() != "plan-1" {
+				t.Fatalf("a refused refresh never drops a plan from state, got id %q", d.Id())
+			}
+		})
+	}
+}
