@@ -7,6 +7,10 @@ ENHANCEMENTS:
 * `resource/turbot_guardrail`: New optional argument `resource_types`, a set of resource type URIs that limits a guardrail to those types, so a guardrail made in Terraform can match one made in the console with "Only these types". Leaving it out covers every type the guardrail type covers, including types installed later. Order does not matter; changing the set updates the guardrail in place, and removing the argument puts the guardrail back to every type. At most 100 types. It needs a Guardrails server whose API has resource types: the provider asks the server once per run, and on an older one, such as Guardrails 5.61, a configuration that sets `resource_types` is refused at plan time, while one without it plans, applies, refreshes and imports as before. ([#278](https://github.com/turbot/terraform-provider-turbot/issues/278))
 * `resource/turbot_policy_setting`: `precedence` is checked at plan time and must be `REQUIRED` or `RECOMMENDED`, the two values Guardrails accepts. A lowercase value, as the docs showed, or `must`, as one example used, failed at apply with an enum error after other resources in the plan were already created. The docs now say up front that `precedence` defaults to `REQUIRED`, which overrides every setting lower in the hierarchy, and the examples use valid values. ([#260](https://github.com/turbot/terraform-provider-turbot/issues/260))
 
+BUG FIXES:
+
+* `resource/turbot_grant`, `resource/turbot_grant_activation`: A grant or an activation deleted outside Terraform is now dropped from state on refresh, so the next plan creates it again. Before, the refresh failed with `resource not found` and stopped the plan until the resource was removed from state by hand. ([#286](https://github.com/turbot/terraform-provider-turbot/issues/286))
+
 ## 1.14.3 (November 11, 2026)
 
 BREAKING CHANGES:
