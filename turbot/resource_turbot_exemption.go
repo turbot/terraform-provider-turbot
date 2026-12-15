@@ -174,17 +174,14 @@ func exemptionFilterError(both bool) error {
 }
 
 func resourceTurbotExemptionCustomizeDiff(d *schema.ResourceDiff, meta interface{}) error {
-	// A value not yet known (an id of a resource made in the same apply) counts as set; apply checks again.
-	filterKnown, filterIdKnown := d.NewValueKnown("resource_filter"), d.NewValueKnown("resource_filter_id")
-	filter := strings.TrimSpace(d.Get("resource_filter").(string))
-	filterId := d.Get("resource_filter_id").(string)
-	if filterKnown && filterIdKnown {
-		if filter != "" && filterId != "" {
-			return exemptionFilterError(true)
-		}
-		if filter == "" && filterId == "" {
-			return exemptionFilterError(false)
-		}
+	// A value not yet known (the id of a typed filter made in the same apply) counts as set.
+	hasFilter := !d.NewValueKnown("resource_filter") || strings.TrimSpace(d.Get("resource_filter").(string)) != ""
+	hasFilterId := !d.NewValueKnown("resource_filter_id") || d.Get("resource_filter_id").(string) != ""
+	if hasFilter && hasFilterId {
+		return exemptionFilterError(true)
+	}
+	if !hasFilter && !hasFilterId {
+		return exemptionFilterError(false)
 	}
 	if d.NewValueKnown("guardrails") && exemptionGuardrailSet(d.Get("guardrails")).Len() == 0 {
 		return errors.New(exemptionNoGuardrailsMessage)

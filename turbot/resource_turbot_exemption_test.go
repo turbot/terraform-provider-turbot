@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform/configs/hcl2shim"
 	"github.com/hashicorp/terraform/helper/resource"
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/hashicorp/terraform/terraform"
@@ -307,6 +308,9 @@ func testExemptionRaw(t *testing.T, body string) *terraform.ResourceConfig {
 				list = append(list, strings.Trim(strings.TrimSpace(item), `"`))
 			}
 			raw[key] = list
+		case value == "unknown":
+			// A reference to a resource not yet made, as a plan sees it.
+			raw[key] = hcl2shim.UnknownVariableValue
 		default:
 			raw[key] = strings.Trim(value, `"`)
 		}
@@ -316,16 +320,17 @@ func testExemptionRaw(t *testing.T, body string) *terraform.ResourceConfig {
 
 func TestExemptionIsRefusedAtPlan(t *testing.T) {
 	for name, c := range map[string]struct{ body, want string }{
-		"an effect not in the enum": {strings.Replace(testExemptionBase, `"CHECK"`, `"EXEMPT"`, 1), "effect must be one of CHECK, MUTE, ENFORCE_IF_NEW"},
-		"an effect in lower case":   {strings.Replace(testExemptionBase, `"CHECK"`, `"check"`, 1), "effect must be one of CHECK, MUTE, ENFORCE_IF_NEW"},
-		"both filters":              {testExemptionBase + "\nresource_filter_id = \"filter-1\"", "not both"},
-		"neither filter":            {strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `description = "no filter"`, 1), "an exemption needs a resource filter"},
-		"a blank filter":            {strings.Replace(testExemptionBase, testExemptionFilter, "  ", 1), "an exemption needs a resource filter"},
-		"no guardrails":             {strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, `[]`, 1), "guardrails needs at least one guardrail. To remove the exemption, destroy it."},
-		"guardrails left out":       {strings.Replace(testExemptionBase, `guardrails      = ["guardrail-2", "guardrail-1"]`, `title = "x"`, 1), "To remove the exemption, destroy it."},
-		"a blank reason":            {strings.Replace(testExemptionBase, testExemptionReason, " ", 1), "reason cannot be blank"},
-		"an expiry that is no date": {strings.Replace(testExemptionBase, "2027-03-31", "next week", 1), "expires must be an ISO 8601 date"},
-		"an expiry with no zone":    {strings.Replace(testExemptionBase, "2027-03-31", "2027-03-31T10:00:00", 1), "with its time zone"},
+		"an effect not in the enum":            {strings.Replace(testExemptionBase, `"CHECK"`, `"EXEMPT"`, 1), "effect must be one of CHECK, MUTE, ENFORCE_IF_NEW"},
+		"an effect in lower case":              {strings.Replace(testExemptionBase, `"CHECK"`, `"check"`, 1), "effect must be one of CHECK, MUTE, ENFORCE_IF_NEW"},
+		"both filters":                         {testExemptionBase + "\nresource_filter_id = \"filter-1\"", "not both"},
+		"text and a typed filter not yet made": {testExemptionBase + "\nresource_filter_id = unknown", "not both"},
+		"neither filter":                       {strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `description = "no filter"`, 1), "an exemption needs a resource filter"},
+		"a blank filter":                       {strings.Replace(testExemptionBase, testExemptionFilter, "  ", 1), "an exemption needs a resource filter"},
+		"no guardrails":                        {strings.Replace(testExemptionBase, `["guardrail-2", "guardrail-1"]`, `[]`, 1), "guardrails needs at least one guardrail. To remove the exemption, destroy it."},
+		"guardrails left out":                  {strings.Replace(testExemptionBase, `guardrails      = ["guardrail-2", "guardrail-1"]`, `title = "x"`, 1), "To remove the exemption, destroy it."},
+		"a blank reason":                       {strings.Replace(testExemptionBase, testExemptionReason, " ", 1), "reason cannot be blank"},
+		"an expiry that is no date":            {strings.Replace(testExemptionBase, "2027-03-31", "next week", 1), "expires must be an ISO 8601 date"},
+		"an expiry with no zone":               {strings.Replace(testExemptionBase, "2027-03-31", "2027-03-31T10:00:00", 1), "with its time zone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := newFakeExemptionServer()
@@ -343,6 +348,7 @@ func TestExemptionIsRefusedAtPlan(t *testing.T) {
 func TestExemptionIsAcceptedAtPlan(t *testing.T) {
 	for name, body := range map[string]string{
 		"filter text and a date":       testExemptionBase,
+		"a typed filter not yet made":  strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `resource_filter_id = unknown`, 1),
 		"a typed filter and a time":    strings.Replace(strings.Replace(testExemptionBase, `resource_filter = "`+testExemptionFilter+`"`, `resource_filter_id = "filter-1"`, 1), "2027-03-31", "2027-03-31T17:00:00.5-05:00", 1),
 		"no expiry and a notification": strings.Replace(testExemptionBase, `expires         = "2027-03-31"`, `notification_plan_id = "plan-7"`, 1),
 	} {
