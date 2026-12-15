@@ -4742,21 +4742,7 @@
       "id": "show:test",
       "result": "shown",
       "sha": "b6b2b181d5ec0c0307337ca15277cc841f4419f0",
-      "for": "provider",
-      "cites": [
-        {
-          "test": "errors/errors_test.go::TestExtractErrorCode",
-          "role": "happy"
-        },
-        {
-          "test": "errors/errors_test.go::TestNotFoundErrorRejectsUnrelated",
-          "role": "unhappy"
-        }
-      ],
-      "tree": "bd3a55546f93945efcc8c3a59fddfc42ef5192cb",
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-277-2026-12-14T17-38-07-853Z",
-      "startedAt": "2026-12-14T17:48:51.422Z"
+      "trimmed": true
     },
     {
       "id": "show:output",
@@ -4895,6 +4881,26 @@
       "behind": 0,
       "os": "darwin-arm64",
       "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-15T17-48-55-860Z"
+    },
+    {
+      "id": "show:test",
+      "result": "shown",
+      "sha": "49f8bf8ad1df921c65cad2bd4bdbe2ebfa666591",
+      "for": "provider",
+      "cites": [
+        {
+          "test": "errors/errors_test.go::TestExtractErrorCode",
+          "role": "happy"
+        },
+        {
+          "test": "errors/errors_test.go::TestNotFoundErrorRejectsUnrelated",
+          "role": "unhappy"
+        }
+      ],
+      "tree": "cf64afc5926d7df94e4208814b8ab03c0e562957",
+      "os": "darwin-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-15T17-48-55-860Z",
+      "startedAt": "2026-12-15T17:52:12.229Z"
     }
   ],
   "opened": {
