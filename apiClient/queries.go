@@ -979,7 +979,8 @@ const guardrailTypeFields = `uri
 		}`
 
 // guardrail(id:) answers the id of any resource, returning a non-guardrail with a null type, so
-// the type is selected here and its absence read as not found.
+// the type is selected here and its absence read as not found. `data` is a Scalar that Guardrails
+// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them.
 func readGuardrailQuery() string {
 	return `query ReadGuardrail($id: ID!) {
 	guardrail(id: $id, options: {notFound: RETURN_NULL}) {
@@ -990,6 +991,7 @@ func readGuardrailQuery() string {
 		accountFilterId
 		resourceFilter
 		resourceFilterId
+		data
 		type {
 		` + guardrailTypeFields + `
 		}
@@ -1009,6 +1011,18 @@ func readGuardrailQuery() string {
 			id
 			akas
 			tags
+		}
+	}
+}`
+}
+
+// inputFieldsQuery asks which fields an input type has. The type name is a variable, never
+// interpolated.
+func inputFieldsQuery() string {
+	return `query InputFields($name: String!) {
+	type: __type(name: $name) {
+		inputFields {
+			name
 		}
 	}
 }`
