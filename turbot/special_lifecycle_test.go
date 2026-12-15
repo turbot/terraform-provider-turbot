@@ -927,3 +927,57 @@ func TestResourceFullDataAndMetadata(t *testing.T) {
 		t.Errorf("a key the configuration does not name must not show in the plan of data, got %v", changedAttributes(diff))
 	}
 }
+
+// ---- a policy setting that holds a template
+
+// A setting holds a value or a template with the input it reads, and the table's case holds the value. The template, its
+// input, and a change to either are sent, read back and imported.
+func TestPolicySettingTemplateLifecycle(t *testing.T) {
+	c := lifecycleCase{resource: "turbot_policy_setting"}
+	config := map[string]interface{}{
+		"type": lifecycleSettingType, "resource": lifecycleParentAka, "template": "{{ $.name }}", "template_input": "- \"{ item { Id } }\"\n- \"{ other { Id } }\"\n",
+	}
+	f := c.server(t)
+	d := c.driver(t, f)
+
+	state, err := d.create(config)
+
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	requireOps(t, f, "createPolicySetting")
+	requireInput(t, f, "createPolicySetting", map[string]interface{}{
+		"type": lifecycleSettingType, "resource": lifecycleParentAka, "precedence": "REQUIRED",
+		"template": "{{ $.name }}", "templateInput": []interface{}{"{ item { Id } }", "{ other { Id } }"},
+	})
+	refreshed, err := d.refresh(state)
+	if err != nil || refreshed == nil {
+		t.Fatalf("read: %v, %v", refreshed, err)
+	}
+	if diff := d.plan(refreshed, config); !diff.Empty() {
+		t.Errorf("planning the configuration that made the setting must show no change, got %v", changedAttributes(diff))
+	}
+
+	f.forget()
+	changed := with(config, lifecycleChange{arg: "template", value: "{{ $.other }}"}, lifecycleChange{arg: "template_input", value: "- \"{ second { Id } }\"\n"})
+	after, err := d.p.Apply(d.info, refreshed, d.plan(refreshed, changed))
+	if err != nil {
+		t.Fatalf("update: %s", err)
+	}
+	requireOps(t, f, "updatePolicySetting")
+	requireInput(t, f, "updatePolicySetting", map[string]interface{}{
+		"id": state.ID, "precedence": "REQUIRED", "template": "{{ $.other }}", "templateInput": []interface{}{"{ second { Id } }"},
+	})
+
+	imported, err := d.p.ImportState(d.info, after.ID)
+	if err != nil || len(imported) != 1 {
+		t.Fatalf("import: %v, %v", imported, err)
+	}
+	afterImport, err := d.refresh(imported[0])
+	if err != nil || afterImport == nil {
+		t.Fatalf("read after import: %v, %v", afterImport, err)
+	}
+	if diff := d.plan(afterImport, changed); !diff.Empty() {
+		t.Errorf("planning after an import and a read must show no change, got %v", changedAttributes(diff))
+	}
+}
