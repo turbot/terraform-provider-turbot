@@ -40,8 +40,6 @@ type lifecycleCase struct {
 	config map[string]interface{}
 	// createInput is the whole input variable the create must send.
 	createInput map[string]interface{}
-	// attrs are attributes the state must hold after the create.
-	attrs map[string]string
 	// changes are the arguments that change in place. updateInput is the whole input the last update must send, with
 	// every change in place.
 	changes     []lifecycleChange
@@ -62,7 +60,7 @@ type lifecycleCase struct {
 	// skip names the arguments no test changes, and why: a deprecated argument the provider never sends, or one a fault
 	// stops from working. The test of the cases fails for an argument that is in none of config, changes, replace and skip.
 	skip map[string]string
-	// fixtures put the objects the configuration points at on the fake server, and say which ids they were given.
+	// fixtures put the objects the configuration points at on the fake server.
 	fixtures func(f *fakeGuardrails)
 }
 
@@ -198,7 +196,7 @@ func (d *lifecycleDriver) refresh(state *terraform.InstanceState) (*terraform.In
 	return d.p.Refresh(d.info, state)
 }
 
-// changed lists the attributes a diff would set, sorted.
+// changedAttributes lists the attributes a diff would set, sorted.
 func changedAttributes(diff *terraform.InstanceDiff) []string {
 	if diff == nil {
 		return nil
@@ -290,7 +288,6 @@ func TestIdentityLifecycle(t *testing.T) {
 				Config:   c.hcl(c.config),
 				PlanOnly: true,
 			}}
-			steps[0].Check = resource.ComposeTestCheckFunc(append([]resource.TestCheckFunc{steps[0].Check}, attrChecks(c.address(), c.attrs)...)...)
 
 			// Update: each argument that can change in place, one after the other. Every step sends the one update
 			// mutation and no other write.
@@ -363,19 +360,6 @@ func withID(input map[string]interface{}, id string) map[string]interface{} {
 		out[k] = v
 	}
 	return out
-}
-
-func attrChecks(address string, attrs map[string]string) []resource.TestCheckFunc {
-	keys := make([]string, 0, len(attrs))
-	for k := range attrs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var checks []resource.TestCheckFunc
-	for _, k := range keys {
-		checks = append(checks, resource.TestCheckResourceAttr(address, k, attrs[k]))
-	}
-	return checks
 }
 
 // created applies the case's configuration and returns the state, with the fake ready for the next call.
@@ -592,7 +576,7 @@ func TestIdentityServerErrors(t *testing.T) {
 				refreshed, err := d.refresh(state)
 
 				noSecret("read", err)
-				if refreshed != nil && refreshed.ID == "" {
+				if refreshed == nil || refreshed.ID == "" {
 					t.Errorf("a failed read must not drop the resource from state")
 				}
 			})

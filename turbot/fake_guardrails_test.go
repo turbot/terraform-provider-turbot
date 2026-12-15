@@ -29,8 +29,8 @@ import (
 //   - It fails on request: failOn makes every call to an operation answer with an error, and remove deletes an
 //     object behind the provider's back.
 //
-// A test that needs an answer of its own fully scripted gives the server an answer hook (answerWith), which sees each
-// request first. The SAML and Guardrails tests use that, so there is one fake and not a family of them.
+// A test that needs an answer of its own fully scripted gives the server a hook (answerBy), which sees each request
+// first, or a fixed body (answerWith) for every request. The SAML and Guardrails tests use that, so there is one fake and not a family of them.
 type fakeGuardrails struct {
 	t      *testing.T
 	server *httptest.Server
