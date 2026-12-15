@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -773,4 +774,90 @@ func testAccCheckGuardrailDestroy(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+const testAccGuardrailTaggingType = "tmod:@turbot/aws#/guardrail/types/taggableSetTagsGuardrail"
+
+func testAccGuardrailResourceTypesConfig(resourceTypes string) string {
+	return `
+resource "turbot_guardrail" "test" {
+	type           = "` + testAccGuardrailTaggingType + `"
+	title          = "tf-acc-guardrail-resource-types"
+	mode           = "Check"
+	account_filter = "` + testAccGuardrailNoAccount + `"
+` + resourceTypes + `
+	setting {
+		type  = "template"
+		value = "managed-by: Turbot"
+	}
+}
+`
+}
+
+// testAccCheckGuardrailResourceTypes checks the resource types the API holds for the guardrail,
+// not the ones in state. No types is a guardrail that covers every type.
+func testAccCheckGuardrailResourceTypes(name string, want ...string) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		guardrail, err := testAccReadGuardrail(state, name)
+		if err != nil {
+			return err
+		}
+		got := guardrail.ResourceTypes()
+		sort.Strings(want)
+		if !reflect.DeepEqual(got, append([]string{}, want...)) {
+			return fmt.Errorf("guardrail %s covers resource types %v, want %v", guardrail.Turbot.Id, got, want)
+		}
+		return nil
+	}
+}
+
+// The guardrail's account filter matches no account, so no control is made. A person runs this
+// against a workspace whose Guardrails has resource types on its guardrail inputs and the aws mod
+// installed with aws-s3 and aws-kms.
+func TestAccGuardrailResourceTypes(t *testing.T) {
+	name := "turbot_guardrail.test"
+	bucket := "tmod:@turbot/aws-s3#/resource/types/bucket"
+	key := "tmod:@turbot/aws-kms#/resource/types/key"
+	var originalId string
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckGuardrailDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccGuardrailResourceTypesConfig(`	resource_types = ["` + key + `", "` + bucket + `"]`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "resource_types.#", "2"),
+					testAccCheckGuardrailResourceTypes(name, bucket, key),
+					testAccRememberId(name, &originalId),
+				),
+			},
+			{
+				Config: testAccGuardrailResourceTypesConfig(`	resource_types = ["` + key + `"]`),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "resource_types.#", "1"),
+					testAccCheckGuardrailResourceTypes(name, key),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccGuardrailResourceTypesConfig(""),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "resource_types.#", "0"),
+					testAccCheckGuardrailResourceTypes(name),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
 }

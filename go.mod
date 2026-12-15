@@ -5,7 +5,6 @@ go 1.26
 require (
 	github.com/Masterminds/semver v1.5.0
 	github.com/blang/semver v3.5.1+incompatible
-	github.com/go-yaml/yaml v2.1.0+incompatible
 	github.com/hashicorp/terraform v0.12.17
 	github.com/iancoleman/strcase v0.3.0
 	github.com/machinebox/graphql v0.2.3-0.20180904014615-9835de6386a3
@@ -13,6 +12,7 @@ require (
 	github.com/mitchellh/mapstructure v1.5.1-0.20231216201459-8508981c8b6c
 	github.com/pkg/errors v0.9.1
 	github.com/stretchr/testify v1.11.1
+	gopkg.in/yaml.v2 v2.4.0
 )
 
 require (

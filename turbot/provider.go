@@ -56,6 +56,8 @@ func Provider() terraform.ResourceProvider {
 			"turbot_local_directory":         resourceTurbotLocalDirectory(),
 			"turbot_local_directory_user":    resourceTurbotLocalDirectoryUser(),
 			"turbot_mod":                     resourceTurbotMod(),
+			"turbot_notification_plan":       resourceTurbotNotificationPlan(),
+			"turbot_notification_template":   resourceTurbotNotificationTemplate(),
 			"turbot_policy_pack":             resourceTurbotPolicyPack(),
 			"turbot_policy_pack_attachment":  resourceTurbotPolicyPackAttachment(),
 			"turbot_policy_setting":          resourceTurbotPolicySetting(),
@@ -71,9 +73,11 @@ func Provider() terraform.ResourceProvider {
 			//"turbot_group_profile":           resourceTurbotGroupProfile(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
-			"turbot_control":      dataSourceTurbotControl(),
-			"turbot_policy_value": dataSourceTurbotPolicyValue(),
-			"turbot_resource":     dataSourceTurbotResource(),
+			"turbot_control":               dataSourceTurbotControl(),
+			"turbot_notification_plan":     dataSourceTurbotNotificationPlan(),
+			"turbot_notification_template": dataSourceTurbotNotificationTemplate(),
+			"turbot_policy_value":          dataSourceTurbotPolicyValue(),
+			"turbot_resource":              dataSourceTurbotResource(),
 		},
 
 		ConfigureFunc: providerConfigure,

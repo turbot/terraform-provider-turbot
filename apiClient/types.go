@@ -589,8 +589,11 @@ type Guardrail struct {
 	AccountFilterId  string
 	ResourceFilter   string
 	ResourceFilterId string
-	Type             *GuardrailType
-	Settings         struct {
+	// Data is the guardrail's own data: `resourceTypes` is the list of resource types it is limited
+	// to, absent or null when it covers every type.
+	Data     map[string]interface{}
+	Type     *GuardrailType
+	Settings struct {
 		Items []GuardrailSetting
 	}
 }
@@ -622,4 +625,64 @@ type GuardrailSettingType struct {
 	Schema               map[string]interface{}
 	DefaultTemplate      string
 	DefaultTemplateInput interface{}
+}
+
+type NotificationPlanResponse struct {
+	Plan *NotificationPlan
+}
+
+type NotificationPlansResponse struct {
+	Plans struct {
+		Paging struct {
+			Next string
+		}
+		Items []NotificationPlan
+	}
+}
+
+// NotificationPlan is a plan as the API holds it. Rules and Reminders are JSON of any shape.
+type NotificationPlan struct {
+	Id          string
+	Title       string
+	Description string
+	Kind        string
+	IsDefault   bool
+	BuiltIn     bool
+	Akas        []string
+	Rules       interface{}
+	Reminders   interface{}
+}
+
+type NotificationTemplateResponse struct {
+	Template *NotificationTemplate
+}
+
+type NotificationTemplatesResponse struct {
+	Templates struct {
+		Paging struct {
+			Next string
+		}
+		Items []NotificationTemplate
+	}
+}
+
+// NotificationTemplate is a template as the API holds it. Subject and Body are nil, not empty,
+// when the caller may not read templates.
+type NotificationTemplate struct {
+	Id          string
+	Title       string
+	Description string
+	Kind        string
+	Sender      string
+	Subject     *string
+	Body        *string
+	IsDefault   bool
+	Shipped     bool
+	Akas        []string
+}
+
+type FeatureFlagResponse struct {
+	FeatureFlag *struct {
+		Enabled bool
+	}
 }
