@@ -17,8 +17,8 @@ import (
 // The resources and what each sends are in identity_lifecycle_cases_test.go (who can sign in and what they can do) and
 // platform_lifecycle_cases_test.go (the rest that fit this table, the mute of a control and a mod included).
 // special_lifecycle_test.go holds the tests of what the table cannot say: the two attachments and the shadow resource,
-// whose life is not a create, an update and a delete of one object, and the waits and faults of a mod, a mute and a
-// policy setting. It uses the same fake and the same driver.
+// whose life is not a create, an update and a delete of one object, the waits and faults of a mod and a mute, the full_data
+// and full_metadata of a resource, and a policy setting that holds a template. It uses the same fake and the same driver.
 //
 // The tests pin what each resource sends TODAY. Where the mutation changes (#263 moves the profile and the directory
 // deletes to their own mutations), the expectation in the case changes with it: that is how the move is proven.
