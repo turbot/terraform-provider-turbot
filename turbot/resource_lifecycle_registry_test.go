@@ -36,7 +36,7 @@ var resourcesWithoutLifecycleTests = []string{
 const countOfResourcesWithoutLifecycleTests = 14
 
 // resourcesWithOwnLifecycleTests have their create, read, update, delete and import tests in their own test file, not in
-// lifecycleCases.
+// lifecycleCases. Nothing checks that file for you: add a name here only when it has all five.
 var resourcesWithOwnLifecycleTests = []string{
 	"turbot_notification_plan",     // resource_turbot_notification_plan_test.go
 	"turbot_notification_template", // resource_turbot_notification_template_test.go
