@@ -980,8 +980,14 @@ const guardrailTypeFields = `uri
 
 // guardrail(id:) answers the id of any resource, returning a non-guardrail with a null type, so
 // the type is selected here and its absence read as not found. `data` is a Scalar that Guardrails
-// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them.
-func readGuardrailQuery() string {
+// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them, and its
+// notificationPlanId where it has notification plans. `severity` is selected only where the server
+// has it: Guardrails 5.61 has no such field, and asking for it would fail the read.
+func readGuardrailQuery(withSeverity bool) string {
+	severity := ""
+	if withSeverity {
+		severity = "\n\t\tseverity"
+	}
 	return `query ReadGuardrail($id: ID!) {
 	guardrail(id: $id, options: {notFound: RETURN_NULL}) {
 		title
@@ -990,7 +996,7 @@ func readGuardrailQuery() string {
 		accountFilter
 		accountFilterId
 		resourceFilter
-		resourceFilterId
+		resourceFilterId` + severity + `
 		data
 		type {
 		` + guardrailTypeFields + `
