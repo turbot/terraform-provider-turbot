@@ -34,6 +34,9 @@ type Client struct {
 	// RequestTimeout bounds every doRequest. Zero means no deadline; CreateClient installs
 	// DefaultRequestTimeout when the config leaves it unset.
 	RequestTimeout time.Duration
+
+	// inputFields remembers what introspection said about each input type: see InputFields.
+	inputFields inputFieldCache
 }
 
 func CreateClient(config ClientConfig) (*Client, error) {

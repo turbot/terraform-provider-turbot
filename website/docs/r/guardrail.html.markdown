@@ -75,6 +75,28 @@ resource "turbot_guardrail" "bucket_versioning" {
 }
 ```
 
+**A guardrail limited to chosen resource types**
+
+```hcl
+resource "turbot_guardrail" "buckets_and_keys" {
+  type           = "tmod:@turbot/aws#/guardrail/types/taggableSetTagsGuardrail"
+  title          = "Production buckets and keys carry managed-by"
+  mode           = "Check"
+  account_filter = "tags:environment=production"
+  resource_types = [
+    "tmod:@turbot/aws-s3#/resource/types/bucket",
+    "tmod:@turbot/aws-kms#/resource/types/key",
+  ]
+
+  setting {
+    type  = "template"
+    value = "managed-by: Turbot"
+  }
+}
+```
+
+The guardrail type covers every taggable AWS resource type. `resource_types` keeps this guardrail to S3 buckets and KMS keys, so it makes no control on a resource of any other type.
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -91,6 +113,7 @@ The following arguments are supported:
 - `account_filter_id` - (Optional) The `id` of an `Account` [turbot_typed_filter](typed_filter.html) selecting the accounts. Conflicts with `account_filter`. Account targeting can be switched between `account_filter` and `account_filter_id`, but the API cannot clear it, so removing both is an error at plan time.
 - `resource_filter` - (Optional) A Turbot filter selecting which resources in the targeted accounts the guardrail governs. Conflicts with `resource_filter_id`. With neither set, the guardrail governs every resource of its type.
 - `resource_filter_id` - (Optional) The `id` of a `Resource` [turbot_typed_filter](typed_filter.html). Conflicts with `resource_filter`.
+- `resource_types` - (Optional) A set of resource type URIs, for example `tmod:@turbot/aws-s3#/resource/types/bucket`, that limits the guardrail to those types. It applies only to a guardrail type that covers more than one resource type. Leaving it out, or setting it empty, covers every type the guardrail type covers, **including types installed later**. A type dropped from the set loses the guardrail's controls on its resources. Order does not matter, and each type must be one the guardrail type covers now; the API accepts at most 100. Changing the set updates the guardrail in place, and removing the argument puts the guardrail back to every type. Requires a Guardrails server whose API has resource types: on an older one, such as Guardrails 5.61, setting it is an error at plan time.
 - `setting` - (Optional) A value for one of the type's settings. Repeat the block for each setting you set; each setting may appear once.
 
 ### setting
@@ -116,4 +139,4 @@ Guardrails can be imported using the `id`. For example,
 terraform import turbot_guardrail.test 123456789012
 ```
 
-A setting whose value is the type's default is not imported, which matches configuration that has no block for it.
+A setting whose value is the type's default is not imported, which matches configuration that has no block for it. A guardrail limited to some resource types imports with `resource_types` set to them, and one that covers every type imports with none.
