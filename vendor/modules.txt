@@ -89,9 +89,6 @@ github.com/davecgh/go-spew/spew
 # github.com/fatih/color v1.7.0
 ## explicit
 github.com/fatih/color
-# github.com/go-yaml/yaml v2.1.0+incompatible
-## explicit
-github.com/go-yaml/yaml
 # github.com/golang/protobuf v1.3.2
 ## explicit
 github.com/golang/protobuf/proto

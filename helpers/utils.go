@@ -2,7 +2,7 @@ package helpers
 
 import (
 	"fmt"
-	"github.com/go-yaml/yaml"
+	"gopkg.in/yaml.v2"
 )
 
 // parse given string in YAML format
