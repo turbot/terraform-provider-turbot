@@ -4764,14 +4764,7 @@
       "id": "show:output",
       "result": "shown",
       "sha": "b6b2b181d5ec0c0307337ca15277cc841f4419f0",
-      "for": "dependencies",
-      "log": "osv-out.txt",
-      "excerpt": "osv-scanner on go.mod at b6b2b18; the issue's GHSA ids still listed (none expected):\n0\nTotal 10 packages affected by 20 known vulnerabilities (0 Critical, 4 High, 6 Medium, 2 Low, 8 Unknown) from 1 ecosystem.\n14 vulnerabilities can be fixed.\n# github.com/hashicorp/go-getter v1.8.6\n# github.com/hashicorp/vault v1.21.0\n# github.com/ulikunitz/xz v0.5.15\n# golang.org/x/crypto v0.55.0\n# golang.org/x/oauth2 v0.36.0\n# google.golang.org/grpc v1.83.2",
-      "logSha256": "53b7c60bc8b37727e71d81a5cc6a7a4363f908f1a174f5fa08d325a2570599eb",
-      "tree": "bd3a55546f93945efcc8c3a59fddfc42ef5192cb",
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-277-2026-12-14T17-38-07-853Z",
-      "startedAt": "2026-12-14T17:49:10.368Z"
+      "trimmed": true
     },
     {
       "id": "sync",
@@ -4901,6 +4894,17 @@
       "os": "darwin-arm64",
       "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-15T17-48-55-860Z",
       "startedAt": "2026-12-15T17:52:12.229Z"
+    },
+    {
+      "id": "show:output",
+      "result": "shown",
+      "sha": "49f8bf8ad1df921c65cad2bd4bdbe2ebfa666591",
+      "for": "dependencies",
+      "log": "versions.txt",
+      "tree": "cf64afc5926d7df94e4208814b8ab03c0e562957",
+      "os": "darwin-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-15T17-48-55-860Z",
+      "startedAt": "2026-12-15T17:52:21.468Z"
     }
   ],
   "opened": {
