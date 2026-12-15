@@ -35,9 +35,19 @@ var resourcesWithoutLifecycleTests = []string{
 // swapping one name for another: a change that adds one must raise this, and a review sees it.
 const countOfResourcesWithoutLifecycleTests = 14
 
+// resourcesWithOwnLifecycleTests have their create, read, update, delete and import tests in their own test file, not in
+// lifecycleCases. Nothing checks that file for you: add a name here only when it has all five.
+var resourcesWithOwnLifecycleTests = []string{
+	"turbot_notification_plan",     // resource_turbot_notification_plan_test.go
+	"turbot_notification_template", // resource_turbot_notification_template_test.go
+}
+
 // lifecycleTested is every resource that has lifecycle tests, by name.
 func lifecycleTested() map[string]bool {
 	tested := map[string]bool{}
+	for _, name := range resourcesWithOwnLifecycleTests {
+		tested[name] = true
+	}
 	for _, c := range lifecycleCases() {
 		tested[c.resource] = true
 	}
