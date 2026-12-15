@@ -53,6 +53,8 @@ type fakeGuardrails struct {
 	detachesLost         int  // detach writes that are answered and dropped
 	attachmentReadErrors int  // reads of an attachment list that fail
 	attachmentsTruncated bool // a list that says there is a next page
+	attachmentLag        int  // reads that still see an attachment list as it was before a write
+	hiddenLists          map[string]hiddenList
 
 	// answer is consulted before the built-in behaviour. It returns the whole response body and true to take over.
 	answer func(fakeCall) (string, bool)
@@ -77,6 +79,7 @@ func newFakeGuardrails(t *testing.T) *fakeGuardrails {
 
 		modVersions:     map[string][]string{},
 		staleBuildReads: map[string]int{},
+		hiddenLists:     map[string]hiddenList{},
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)

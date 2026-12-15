@@ -191,6 +191,7 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 			f.detachesLost--
 			return map[string]interface{}{alias: map[string]interface{}{"turbot": map[string]interface{}{"id": pack}}}, "", true
 		}
+		old := fakeList(target["attachedSmartFolders"])
 		var kept []interface{}
 		for _, id := range fakeList(target["attachedSmartFolders"]) {
 			if id != pack {
@@ -201,6 +202,11 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 			kept = append(kept, pack)
 		}
 		target["attachedSmartFolders"] = kept
+		if f.attachmentLag > 0 {
+			// The list is not at once consistent: the next reads still see the list as it was.
+			meta, _ := target["turbot"].(map[string]interface{})
+			f.hiddenLists[fmt.Sprint(meta["id"])] = hiddenList{list: old, reads: f.attachmentLag}
+		}
 		return map[string]interface{}{alias: map[string]interface{}{"turbot": map[string]interface{}{"id": pack}}}, "", true
 	}
 	if !call.Mutation {
@@ -293,8 +299,15 @@ func (f *fakeGuardrails) readAttachments(call fakeCall, root *fakeField, alias s
 		f.attachmentReadErrors--
 		return nil, "Internal Server Error: the list could not be read", true
 	}
+	list := fakeList(target["attachedSmartFolders"])
+	targetMeta, _ := target["turbot"].(map[string]interface{})
+	if hidden, ok := f.hiddenLists[fmt.Sprint(targetMeta["id"])]; ok && hidden.reads > 0 {
+		hidden.reads--
+		f.hiddenLists[fmt.Sprint(targetMeta["id"])] = hidden
+		list = hidden.list
+	}
 	var items []interface{}
-	for _, id := range fakeList(target["attachedSmartFolders"]) {
+	for _, id := range list {
 		if pack := f.objects[fmt.Sprint(id)]; pack != nil {
 			items = append(items, map[string]interface{}{"turbot": pack["turbot"]})
 		}
@@ -342,4 +355,21 @@ func (f *fakeGuardrails) installMod(input map[string]interface{}, root *fakeFiel
 	obj["build"] = build
 	f.staleBuildReads[id] = f.staleReads
 	return map[string]interface{}{alias: map[string]interface{}{"turbot": obj["turbot"], "build": build}}, "", true
+}
+
+// hiddenList is an attachment list as it was before a write, which reads keep seeing for a few more reads.
+type hiddenList struct {
+	list  []interface{}
+	reads int
+}
+
+// set puts a value on a stored object, as a person would in the console, behind the provider's back.
+func (f *fakeGuardrails) set(id, key string, value interface{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	obj := f.objects[f.resolve(id)]
+	if obj == nil {
+		f.t.Fatalf("fake Guardrails: set %s on %s: no such object", key, id)
+	}
+	obj[key] = value
 }
