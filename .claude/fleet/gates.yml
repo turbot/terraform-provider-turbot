@@ -170,6 +170,15 @@ kinds:
     show: [none]
     failfirst: none
 
+  # The repo's Fleet config and Claude settings: this manifest, the declaration, the judgement
+  # files and settings.json. Nothing here is Go or shell, so no check reads it; a check of the
+  # manifest itself is `fleet gates check`. A person merges a change to it (fleet.json,
+  # merge.cannotChange).
+  fleet-config:
+    paths: [".claude/**"]
+    show: [none]
+    failfirst: none
+
   # Anything no kind above claims.
   other:
     checks: [fmt, vet, test, workflows, scripts]
