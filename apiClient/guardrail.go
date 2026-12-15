@@ -3,6 +3,7 @@ package apiClient
 import (
 	"errors"
 	"fmt"
+	"sort"
 )
 
 var ErrGuardrailNotFound = errors.New("guardrail not found")
@@ -37,6 +38,35 @@ func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 		return nil, fmt.Errorf("%w: %s", ErrGuardrailNotFound, id)
 	}
 	return guardrail, nil
+}
+
+// ResourceTypes is the resource types the guardrail is limited to, sorted. It is empty
+// when the guardrail covers every type, which the API reports as no `resourceTypes` in `data`, or
+// as a null one. A server whose API has no resource types holds none in `data`, so every guardrail
+// on it reads as covering every type.
+func (guardrail *Guardrail) ResourceTypes() []string {
+	types := []string{}
+	list, _ := guardrail.Data["resourceTypes"].([]interface{})
+	for _, item := range list {
+		if uri, ok := item.(string); ok && uri != "" {
+			types = append(types, uri)
+		}
+	}
+	sort.Strings(types)
+	return types
+}
+
+// GuardrailSupportsResourceTypes reports whether the server's guardrail API can limit a guardrail
+// to chosen resource types: both the create and the update input take `resourceTypes`. Guardrails
+// 5.61 does not. It is asked of the server once per provider run.
+func (client *Client) GuardrailSupportsResourceTypes() (bool, error) {
+	for _, inputType := range []string{"CreateGuardrailInput", "UpdateGuardrailInput"} {
+		has, err := client.HasInputField(inputType, "resourceTypes")
+		if err != nil || !has {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func (client *Client) ReadGuardrailType(uri string) (*GuardrailType, error) {
