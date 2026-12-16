@@ -34,7 +34,8 @@ func resourceGoogleDirectory() *schema.Resource {
 		CustomizeDiff: customizeDiffs(
 			refuseChangeInPlace("Google directory", "profile_id_template"),
 			// Guardrails ignores an empty value for these.
-			refuseRemoval("Google directory", "description", "hosted_name"),
+			// A change of pgp_key replaces the directory, which then has neither.
+			refuseRemovalUnlessReplaced("Google directory", []string{"pgp_key"}, "description", "hosted_name"),
 		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotGoogleDirectoryImport,

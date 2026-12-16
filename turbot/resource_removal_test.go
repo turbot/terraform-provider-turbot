@@ -55,8 +55,7 @@ func TestLifecycleRemovalIsSent(t *testing.T) {
 
 // Removing one of several tags removes only that tag, and removing the last one removes it: each reaches Guardrails and
 // the next plan shows no change. A directory, a folder, a resource, a file and a typed filter merge the tags they are
-// sent and take a null for a dropped one; a smart folder and a policy pack replace them, so the last one is removed by
-// sending no tags.
+// sent and take a null for a dropped one; a policy pack replaces them, so the last one is removed by sending an empty map.
 func TestLifecycleRemovedTagsAreSent(t *testing.T) {
 	for _, c := range lifecycleCases() {
 		c := c
@@ -166,6 +165,33 @@ func TestLifecycleRefusesRemovalOfWhatGuardrailsKeeps(t *testing.T) {
 	}
 }
 
+// A plan that replaces the resource creates it again without the argument, so removing one in the same plan is not
+// refused. Each argument that replaces a resource with unremovable arguments is named by the case.
+func TestLifecycleRemovalWhileReplacingIsNotRefused(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		if len(c.unremovable) == 0 || len(c.replace) == 0 {
+			continue
+		}
+		t.Run(c.resource, func(t *testing.T) {
+			_, d, state := c.created(t)
+			replaceArgs := make([]string, 0, len(c.replace))
+			for arg := range c.replace {
+				replaceArgs = append(replaceArgs, arg)
+			}
+			sort.Strings(replaceArgs)
+			for _, replaceArg := range replaceArgs {
+				for _, arg := range c.unremovable {
+					args := without(with(c.config, lifecycleChange{arg: replaceArg, value: c.replace[replaceArg]}), arg)
+					if err := d.planError(state, args); err != nil {
+						t.Errorf("replacing the resource with %s changed and %s removed must plan: %s", replaceArg, arg, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 // A configuration that never set an argument Guardrails ignores an empty value for plans, applies and settles as before.
 func TestLifecycleNeverSetArgumentsStillApply(t *testing.T) {
 	for _, c := range lifecycleCases() {
@@ -175,8 +201,7 @@ func TestLifecycleNeverSetArgumentsStillApply(t *testing.T) {
 		}
 		t.Run(c.resource, func(t *testing.T) {
 			args := withoutAll(c.config, c.unremovable...)
-			f, d, state := c.createdWith(t, args)
-			_ = f
+			_, d, state := c.createdWith(t, args)
 
 			d.requireSettled(state, args)
 			// An update of something else still goes through.
@@ -241,11 +266,9 @@ func TestFakeKeepsWhatGuardrailsKeeps(t *testing.T) {
 		if _, err := f.client().UpdateSmartFolder(map[string]interface{}{"id": state.ID, "filter": nil}); err != nil {
 			t.Fatal(err)
 		}
-		refreshed, err := d.refresh(state)
-		if err != nil {
+		if _, err := d.refresh(state); err != nil {
 			t.Fatal(err)
 		}
-		_ = refreshed
 		if filters := f.object(state.ID)["filters"]; filters != nil {
 			t.Errorf("a null filter must clear it, the smart folder holds %v", filters)
 		}

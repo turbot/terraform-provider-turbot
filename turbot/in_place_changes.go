@@ -92,9 +92,21 @@ func customizeDiffs(funcs ...schema.CustomizeDiffFunc) schema.CustomizeDiffFunc 
 // plan the same removal again. Setting another value is not refused: that is sent. A new resource has nothing to
 // remove, and an argument whose value is not yet known cannot be judged: the next plan, which knows it, does.
 func refuseRemoval(noun string, args ...string) schema.CustomizeDiffFunc {
+	return refuseRemovalUnlessReplaced(noun, nil, args...)
+}
+
+// refuseRemovalUnlessReplaced is refuseRemoval for a resource that has arguments which replace it when they change
+// (replacedBy). A plan that replaces the resource creates it again without the argument, so nothing is kept and
+// nothing is refused.
+func refuseRemovalUnlessReplaced(noun string, replacedBy []string, args ...string) schema.CustomizeDiffFunc {
 	return func(d *schema.ResourceDiff, meta interface{}) error {
 		if d.Id() == "" {
 			return nil
+		}
+		for _, arg := range replacedBy {
+			if d.HasChange(arg) {
+				return nil
+			}
 		}
 		for _, arg := range args {
 			if !d.NewValueKnown(arg) {
