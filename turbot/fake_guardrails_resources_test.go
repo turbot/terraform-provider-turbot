@@ -237,8 +237,7 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 	return nil, "", false
 }
 
-// controlArgument is what the document gives control( ... ): the provider writes the id, and the data source writes
-// id: "..." .
+// controlArgument is what the document gives control( ... ): the id, written id: "..." by the resource and by the data source.
 func controlArgument(query string) string {
 	open := strings.Index(query, "control(")
 	if open < 0 {

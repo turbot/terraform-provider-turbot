@@ -10,15 +10,16 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/stretchr/testify/assert"
+	"github.com/turbot/terraform-provider-turbot/apiClient/schemacheck"
 )
 
 func typedFilterClient(t *testing.T, respond func(query string) string) *Client {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, respond(string(body)))
-	}))
+	})))
 	t.Cleanup(server.Close)
 	return &Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
 }

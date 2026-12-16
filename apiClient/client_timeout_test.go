@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/stretchr/testify/assert"
+	"github.com/turbot/terraform-provider-turbot/apiClient/schemacheck"
 )
 
 // A request against a server that accepts the connection but never responds must return a timeout
@@ -67,10 +68,10 @@ func TestDoRequestHonoursTimeout(t *testing.T) {
 // keeps the old unbounded behaviour unless it opts in. Asserted by confirming a fast call
 // completes normally rather than by waiting forever.
 func TestDoRequestZeroTimeoutDoesNotDeadline(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":{"__typename":"Query"}}`))
-	}))
+	})))
 	defer server.Close()
 
 	client := &Client{Graphql: graphql.NewClient(server.URL + "/graphql")} // RequestTimeout == 0
@@ -82,11 +83,11 @@ func TestDoRequestZeroTimeoutDoesNotDeadline(t *testing.T) {
 // A slow-but-successful response that completes inside the deadline must succeed — the timeout
 // must not clip a legitimately slow Guardrails operation.
 func TestDoRequestSlowButWithinDeadlineSucceeds(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":{"__typename":"Query"}}`))
-	}))
+	})))
 	defer server.Close()
 
 	client := &Client{

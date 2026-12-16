@@ -1,8 +1,16 @@
 package apiClient
 
 import (
+	"encoding/json"
 	"fmt"
 )
+
+// ControlIdArgument is the argument that reads the control with this id: id: "<id>". The id is written as a quoted
+// string, escaped, so a value with a quote in it stays inside the string.
+func ControlIdArgument(id string) string {
+	quoted, _ := json.Marshal(id) // a string always marshals
+	return "id: " + string(quoted)
+}
 
 func (client *Client) ReadControl(args string) (*Control, error) {
 	query := readControlQuery(args)
