@@ -1777,11 +1777,7 @@
       "id": "show:output",
       "result": "shown",
       "sha": "fab2227aab734e630138b9fbc30789699020749b",
-      "via": "test",
-      "tree": "a203f3860119e67b174596d74d79b6cfbb24cb91",
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-15T10-56-18-497Z",
-      "startedAt": "2026-12-15T10:58:51.006Z"
+      "trimmed": true
     },
     {
       "id": "sync",
@@ -1881,6 +1877,16 @@
       "behind": 0,
       "os": "darwin-arm64",
       "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z"
+    },
+    {
+      "id": "show:output",
+      "result": "shown",
+      "sha": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
+      "via": "test",
+      "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
+      "os": "darwin-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z",
+      "startedAt": "2026-12-16T12:03:29.655Z"
     }
   ]
 }
