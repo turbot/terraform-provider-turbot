@@ -12,7 +12,7 @@ ENHANCEMENTS:
 
 SECURITY:
 
-* `provider`: YAML the provider reads (the credentials file, a policy setting's `template_input` and `value`) is now parsed with `gopkg.in/yaml.v2` 2.2.8, which limits a document whose aliases expand far beyond its size instead of building it in memory (GHSA-6q6q-88xp-6f2r, GHSA-wxc4-f4m6-wwqv). The provider used `github.com/go-yaml/yaml` v2.1.0, which has no such limit, so the dependency bump alone did not reach it. Ordinary documents parse as before, except that newer yaml.v2 reads a few more plain scalars such as `1e3` and `5e10` as numbers.
+* `provider`: YAML the provider reads (the credentials file, a policy setting's `template_input` and `value`) is now parsed with `gopkg.in/yaml.v2` 2.4.0, which limits a document whose aliases expand far beyond its size instead of building it in memory (GHSA-6q6q-88xp-6f2r, GHSA-wxc4-f4m6-wwqv). The provider used `github.com/go-yaml/yaml` v2.1.0, which has no such limit, so the dependency bump alone did not reach it. Ordinary documents parse as before, except that newer yaml.v2 reads a few more plain scalars such as `1e3` and `5e10` as numbers.
 BUG FIXES:
 
 * `resource/turbot_control_mute`: A mute whose control was removed, or that no longer has a mute, outside Terraform is now dropped from state on refresh, so the next plan mutes it again. Before, a removed control stopped the refresh with `resource not found`, and a control with no mute crashed the provider. An import now reads the control by the id given to `terraform import`: the read asked for `control_id`, which an import has not set. ([#287](https://github.com/turbot/terraform-provider-turbot/issues/287))
