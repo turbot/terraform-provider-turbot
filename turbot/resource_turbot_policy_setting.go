@@ -23,6 +23,8 @@ func resourceTurbotPolicySetting() *schema.Resource {
 		Update: resourceTurbotPolicySettingUpdate,
 		Delete: resourceTurbotPolicySettingDelete,
 		Exists: resourceTurbotPolicySettingExists,
+		// With a pgp_key the state holds the value encrypted, so a changed value is found by its hash.
+		CustomizeDiff: customizePolicySettingDiff,
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotPolicySettingImport,
 		},
@@ -62,6 +64,13 @@ func resourceTurbotPolicySetting() *schema.Resource {
 			"value_source_key_fingerprint": {
 				Type:     schema.TypeString,
 				Computed: true,
+			},
+			// A salted argon2id hash of the configured value, kept only with a pgp_key: the encrypted value beside it
+			// cannot be compared with the configured one (helpers.HashSecret).
+			"value_hash": {
+				Type:      schema.TypeString,
+				Computed:  true,
+				Sensitive: true,
 			},
 			"precedence": {
 				Type:         schema.TypeString,
@@ -151,6 +160,8 @@ func resourceTurbotPolicySettingCreate(d *schema.ResourceData, meta interface{})
 	// 1) pass value as 'value'
 	// 2) pass value as 'valueSource'. update d.value to be the yaml parsed version of 'value'
 	input := mapFromResourceData(d, policySettingInputProperties)
+	// the configured value, before a retry as valueSource changes what d holds
+	configuredValue := d.Get("value").(string)
 
 	if value, ok := d.GetOk("template_input"); ok {
 		// NOTE: ParseYamlString doesn't validate input as valid YAML format, on error it returns value
@@ -177,7 +188,12 @@ func resourceTurbotPolicySettingCreate(d *schema.ResourceData, meta interface{})
 		setValueFromValueSource(input["valueSource"].(string), d)
 	}
 	// if pgp_key has been supplied, encrypt value and value_source
-	storeValue(d, policySetting)
+	if err := storeValue(d, policySetting); err != nil {
+		return err
+	}
+	if err := storeValueHash(d, configuredValue); err != nil {
+		return err
+	}
 	// set akas properties by loading resource and fetching the akas
 	if err := storeAkas(resourceAka, "resource_akas", d, meta); err != nil {
 		return err
@@ -232,7 +248,9 @@ func resourceTurbotPolicySettingRead(d *schema.ResourceData, meta interface{}) e
 	}
 	// assign results back into ResourceData
 	// if pgp_key has been supplied, encrypt value and value_source
-	storeValue(d, policySetting)
+	if err := storeValue(d, policySetting); err != nil {
+		return err
+	}
 	d.Set("precedence", policySetting.Precedence)
 	d.Set("resource", policySetting.Turbot.ResourceId)
 	d.Set("template", policySetting.Template)
@@ -258,6 +276,35 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 	input := mapFromResourceData(d, getPolicySettingUpdateProperties())
 	input["id"] = id
 
+	// With a pgp_key the state holds the value encrypted, so the value d holds is never sent. Guardrails replaces the
+	// whole setting on an update, so leaving the value out would clear it: the update carries the real value instead.
+	_, encrypted := d.GetOk("pgp_key")
+	newValue, valueRemoved := "", false
+	if encrypted {
+		delete(input, "value")
+		switch {
+		case d.HasChange("value_source"):
+			// The value changed: the plan carries the configured one in value_source (customizePolicySettingDiff).
+			_, carried := d.GetChange("value_source")
+			newValue = carried.(string)
+			input["value"] = newValue
+		case d.HasChange("value_hash"):
+			// The configuration no longer sets a value.
+			valueRemoved = true
+		default:
+			if oldHash, _ := d.GetChange("value_hash"); oldHash.(string) != "" {
+				// The value is unchanged: send the one Guardrails holds.
+				current, err := client.ReadPolicySetting(id)
+				if err != nil {
+					return err
+				}
+				if current.ValueSource != "" {
+					input["valueSource"] = current.ValueSource
+				}
+			}
+		}
+	}
+
 	var err error
 	if value, ok := d.GetOk("template_input"); ok {
 		// NOTE: ParseYamlString doesn't validate input as valid YAML format, on error it just returns the value
@@ -267,7 +314,8 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 
 	policySetting, err := client.UpdatePolicySetting(input)
 	if err != nil {
-		if !errors.FailedValidationError(err) {
+		// a retry as valueSource needs a value to retry with
+		if _, hasValue := input["value"]; !hasValue || !errors.FailedValidationError(err) {
 			d.SetId("")
 			return err
 		}
@@ -282,6 +330,21 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 		}
 		// update state value setting with yaml parsed valueSource
 		setValueFromValueSource(input["valueSource"].(string), d)
+	}
+
+	if encrypted {
+		// encrypt what Guardrails now holds, in place of the clear value the plan carried
+		if err := storeValue(d, policySetting); err != nil {
+			return err
+		}
+		switch {
+		case newValue != "":
+			if err := storeValueHash(d, newValue); err != nil {
+				return err
+			}
+		case valueRemoved:
+			d.Set("value_hash", "")
+		}
 	}
 
 	// NOTE: TemplateInput can be string or array of strings
@@ -363,21 +426,24 @@ func buildPayload(d *schema.ResourceData) map[string]string {
 	return commandPayload
 }
 
-// If a pgp key is present, value will be encrypted so we cannot perform diff
+// If a pgp key is present, value will be encrypted so we cannot perform diff; customizePolicySettingDiff plans the change
 // If valueSource was used, suppress diff if value source matches
 func suppressIfEncryptedOrValueSourceMatches(_, old, new string, d *schema.ResourceData) bool {
+	_, keyPresent := d.GetOk("pgp_key")
+	if keyPresent && d.Id() != "" {
+		// customizePolicySettingDiff plans a changed value, in Sensitive attributes, so the plan never prints it
+		return true
+	}
 	// if old value is not set, do not suppress - cannot be encrypted and value source will not have been used
 	if old == "" {
 		return false
 	}
 
-	_, keyPresent := d.GetOk("pgp_key")
-
 	// Return true if the diff should be suppressed, false to retain it.
 	if d.Get("value_source_used").(bool) {
 		old = d.Get("value_source").(string)
 	}
-	return keyPresent || new == old
+	return new == old
 }
 
 // write value and value_source to ResourceData, encrypting if a pgp key was provided
@@ -390,16 +456,19 @@ func storeValue(d *schema.ResourceData, setting *apiClient.PolicySetting) error 
 		// NOTE: If it is a complex type (object/array) then the diff calculation will use the value_source so the precise format is not critical
 		// format the value as a string to allow us to handle object/array values using a string schema
 		valueFingerprint, encryptedValue, err := helpers.EncryptValue(pgpKey.(string), helpers.InterfaceToString(setting.Value))
+		var valueSourceFingerprint, encryptedValueSource string
+		if err == nil {
+			valueSourceFingerprint, encryptedValueSource, err = helpers.EncryptValue(pgpKey.(string), setting.ValueSource)
+		}
 		if err != nil {
+			// never leave the value in clear in the state; the next plan sends the configured one again
+			d.Set("value", "")
+			d.Set("value_source", "")
+			d.Set("value_hash", "")
 			return err
 		}
 		d.Set("value", encryptedValue)
 		d.Set("value_key_fingerprint", valueFingerprint)
-
-		valueSourceFingerprint, encryptedValueSource, err := helpers.EncryptValue(pgpKey.(string), setting.ValueSource)
-		if err != nil {
-			return err
-		}
 		d.Set("value_source", encryptedValueSource)
 		d.Set("value_source_key_fingerprint", valueSourceFingerprint)
 	} else {
@@ -408,6 +477,60 @@ func storeValue(d *schema.ResourceData, setting *apiClient.PolicySetting) error 
 	}
 
 	return nil
+}
+
+// storeValueHash saves the hash of the configured value beside the encrypted one, with a pgp key only. A value that
+// cannot be hashed is cleared from the state, so the next plan sends the configured one again.
+func storeValueHash(d *schema.ResourceData, value string) error {
+	if _, ok := d.GetOk("pgp_key"); !ok || value == "" {
+		return nil
+	}
+	hash, err := helpers.HashSecret(value)
+	if err != nil {
+		d.Set("value", "")
+		d.Set("value_source", "")
+		d.Set("value_hash", "")
+		return err
+	}
+	d.Set("value_hash", hash)
+	return nil
+}
+
+// customizePolicySettingDiff plans a changed value when a pgp_key is set. The value diff itself stays suppressed
+// (suppressIfEncryptedOrValueSourceMatches), so the plan never prints it: a configured value that no longer matches the
+// saved hash goes in value_source, which is Sensitive, and the update sends it from there. A state with no hash
+// (written before it existed, or by an import) plans one update that sends the configured value.
+func customizePolicySettingDiff(d *schema.ResourceDiff, _ interface{}) error {
+	if d.Id() == "" || d.Get("pgp_key").(string) == "" {
+		return nil
+	}
+	if !d.NewValueKnown("value") {
+		// known only at apply, when Terraform plans again with it
+		if err := d.SetNewComputed("value_source"); err != nil {
+			return err
+		}
+		return d.SetNewComputed("value_hash")
+	}
+	// A configuration that sets no value reads back as the state's, which is the encrypted text: count that as none.
+	stored, configured := d.GetChange("value")
+	value := configured.(string)
+	if value == stored.(string) {
+		value = ""
+	}
+	hash, _ := d.GetChange("value_hash")
+	switch {
+	case value == "" && hash.(string) == "":
+		return nil
+	case value == "":
+		// the configuration no longer sets a value
+		return d.SetNewComputed("value_hash")
+	case helpers.SecretMatchesHash(value, hash.(string)):
+		return nil
+	}
+	if err := d.SetNew("value_source", value); err != nil {
+		return err
+	}
+	return d.SetNewComputed("value_hash")
 }
 
 func suppressIfTemplateInputEquivalent(k, old, new string, d *schema.ResourceData) bool {

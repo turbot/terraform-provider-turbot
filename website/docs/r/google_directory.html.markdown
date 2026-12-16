@@ -48,6 +48,7 @@ In addition to all the arguments above, the following attributes are exported:
 - `status` -  Status of this directory, which defaults to `Active`. Probable options are `Active`, `Inactive` and `New`.
 - `directory_type` - Type of the directory. For example, `google`.
 - `key_fingerprint` - Unique sequence of letters and numbers used to identify a key.
+- `client_secret_hash` - With `pgp_key` set, a salted argon2id hash of `client_secret`, which a plan checks the configured secret against to see whether it changed. Empty without `pgp_key`.
 - `id` - Unique identifier of the google directory.
 
 ## Import

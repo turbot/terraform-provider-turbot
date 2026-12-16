@@ -94,6 +94,7 @@ In addition to all the arguments above, the following attributes are exported:
 - `value_key_fingerprint` -  Value of the fingerprint used to identify a key
 - `value_source_key_fingerprint` - The source of the value of the key fingerprint.
 - `value_source_used` - The YAML representation of the policy that is in use.
+- `value_hash` - With `pgp_key` set, a salted argon2id hash of the configured `value`, which a plan checks the configured value against to see whether it changed. Empty without `pgp_key`.
 
 ## Import
 
