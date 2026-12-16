@@ -31,7 +31,7 @@ The following arguments are supported:
 - `title` - (Required) Short display name for the policy pack.
 - `akas` - (Optional) Unique identifier of the resource.
 - `description` - (Optional) Brief description of the purpose and details of the policy pack.
-- `parent` - (Optional) The `id` or `aka` of the level at which the policy pack will be created. Defaults to `tmod:@turbot/turbot#/`. 
+- `parent` - (Optional) The `id` or `aka` of the level at which the policy pack will be created. Defaults to `tmod:@turbot/turbot#/`. Cannot be changed once the policy pack exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the policy pack deletes it. To use a new value, delete the policy pack and create a new one.
 
 ## Attributes Reference
 

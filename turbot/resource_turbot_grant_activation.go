@@ -61,15 +61,13 @@ func resourceTurbotGrantActivateCreate(d *schema.ResourceData, meta interface{})
 		return err
 	}
 
+	// assign the id first: the activation exists in Guardrails now, so a failure below must not leave it out of state
+	d.SetId(TurbotGrantMetadata.Id)
 	// set resource_akas property by loading resource and fetching the akas
-	if err := storeAkas(resourceAka, "resource_akas", d, meta); err != nil {
-		return err
-	}
+	storeAkasOfNewObject(resourceAka, "resource_akas", d, meta)
 	// assign results back into ResourceData
 	d.Set("grant", TurbotGrantMetadata.GrantId)
 	d.Set("resource", TurbotGrantMetadata.ResourceId)
-	// assign the id
-	d.SetId(TurbotGrantMetadata.Id)
 	return nil
 }
 

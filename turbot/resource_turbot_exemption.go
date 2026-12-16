@@ -343,7 +343,7 @@ func resourceTurbotExemptionCreate(d *schema.ResourceData, meta interface{}) err
 		return err
 	}
 	d.SetId(id)
-	return resourceTurbotExemptionRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotExemptionRead)
 }
 
 func resourceTurbotExemptionRead(d *schema.ResourceData, meta interface{}) error {

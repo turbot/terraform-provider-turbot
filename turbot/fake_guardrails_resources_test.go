@@ -144,8 +144,26 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 		}
 		return map[string]interface{}{alias: fakeProject(obj, root.kids)}, "", true
 	case "muteControl", "unmuteControl":
-		id := f.resolve(fmt.Sprint(input["id"]))
-		if input["id"] == nil {
+		// A control is named by its id, or by the resource it is on and its type. Never all three, and an unmute
+		// takes the id alone.
+		named := 0
+		for _, key := range []string{"id", "resource", "controlType"} {
+			if input[key] != nil {
+				named++
+			}
+		}
+		byID := input["id"] != nil && named == 1
+		byType := input["id"] == nil && input["resource"] != nil && input["controlType"] != nil
+		if call.Op == "unmuteControl" && !byID {
+			return nil, "the control is named by its id", true
+		}
+		if !byID && !byType {
+			return nil, "the control is named by its id, or by its resource and control type", true
+		}
+		var id string
+		if byID {
+			id = f.resolve(fmt.Sprint(input["id"]))
+		} else {
 			// A control is also named by the resource it is on and its type.
 			id = f.controlOf(fmt.Sprint(input["resource"]), fmt.Sprint(input["controlType"]))
 		}
@@ -156,9 +174,11 @@ func (f *fakeGuardrails) handleMore(call fakeCall, root *fakeField, alias string
 		if call.Op == "unmuteControl" {
 			obj["mute"] = nil
 		} else {
-			mute, _ := obj["mute"].(map[string]interface{})
-			if mute == nil {
-				mute = map[string]interface{}{}
+			// Guardrails keeps the note a mute leaves out and clears the end date and the states it leaves out.
+			old, _ := obj["mute"].(map[string]interface{})
+			mute := map[string]interface{}{}
+			if note, ok := old["note"]; ok {
+				mute["note"] = note
 			}
 			for _, key := range []string{"note", "toTimestamp", "untilStates"} {
 				if value, ok := input[key]; ok {
@@ -370,14 +390,21 @@ func (f *fakeGuardrails) set(id, key string, value interface{}) {
 	obj[key] = value
 }
 
-// controlOf is the id of the control of a type on a resource, or "".
+// controlOf is the id of the control of a type on a resource, or "". The type is named by its uri or by its id.
 func (f *fakeGuardrails) controlOf(resource, controlType string) string {
 	resourceID := f.resolve(resource)
+	types := map[string]bool{controlType: true}
+	if named := f.objects[f.resolve(controlType)]; named != nil {
+		meta, _ := named["turbot"].(map[string]interface{})
+		for _, aka := range fakeList(meta["akas"]) {
+			types[fmt.Sprint(aka)] = true
+		}
+	}
 	for _, id := range f.sortedIDs() {
 		obj := f.objects[id]
 		meta, _ := obj["turbot"].(map[string]interface{})
 		kind, _ := obj["type"].(map[string]interface{})
-		if meta["resourceId"] == resourceID && kind["uri"] == controlType {
+		if meta["resourceId"] == resourceID && types[fmt.Sprint(kind["uri"])] {
 			return id
 		}
 	}
