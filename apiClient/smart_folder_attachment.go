@@ -254,3 +254,12 @@ func attachmentPacks(input map[string]interface{}) []string {
 	}
 	return nil
 }
+
+// SetAttachmentVerification sets how many times a write to an attachment list is confirmed and how long the first wait
+// is, and returns a function that puts the old values back. It is for the tests of other packages, which cannot reach
+// the two variables, so that a confirmation that needs a retry costs no real time. Nothing in the provider calls it.
+func SetAttachmentVerification(attempts int, baseDelay time.Duration) (restore func()) {
+	oldAttempts, oldDelay := verifyAttachmentAttempts, verifyAttachmentBaseDelay
+	verifyAttachmentAttempts, verifyAttachmentBaseDelay = attempts, baseDelay
+	return func() { verifyAttachmentAttempts, verifyAttachmentBaseDelay = oldAttempts, oldDelay }
+}

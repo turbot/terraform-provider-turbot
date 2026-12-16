@@ -42,7 +42,7 @@ func unsent(arg string, value interface{}) lifecycleChange {
 	return lifecycleChange{arg: arg, value: value, notSent: true}
 }
 
-func lifecycleCases() []lifecycleCase {
+func identityLifecycleCases() []lifecycleCase {
 	tags := map[string]interface{}{"team": "iam"}
 	return []lifecycleCase{
 		{

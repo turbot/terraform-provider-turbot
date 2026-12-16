@@ -1,6 +1,10 @@
 package turbot
 
 import (
+	"sync"
+	"time"
+
+	"github.com/hashicorp/terraform/helper/resource"
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/iancoleman/strcase"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
@@ -57,4 +61,46 @@ func storeAkas(aka, propertyName string, d *schema.ResourceData, meta interface{
 	// assign akas
 	d.Set(propertyName, akas)
 	return nil
+}
+
+// retryPollInterval is how long retryUntil waits between two attempts. Zero keeps the Terraform SDK's own backoff
+// (500ms, growing to 10s), which is what a run against a workspace uses. The unit tests set it to a millisecond so a
+// retry costs no real time.
+var retryPollInterval time.Duration
+
+// retryUntil is resource.Retry with a poll interval a test can shorten. With retryPollInterval at zero it waits exactly
+// as resource.Retry does.
+func retryUntil(timeout time.Duration, f resource.RetryFunc) error {
+	// Refresh runs on another goroutine, so the error it leaves is guarded.
+	var lastErr error
+	var lastErrMu sync.Mutex
+	conf := &resource.StateChangeConf{
+		Pending:      []string{"retryableerror"},
+		Target:       []string{"success"},
+		Timeout:      timeout,
+		MinTimeout:   500 * time.Millisecond,
+		PollInterval: retryPollInterval,
+		Refresh: func() (interface{}, string, error) {
+			retryErr := f()
+			lastErrMu.Lock()
+			defer lastErrMu.Unlock()
+			if retryErr == nil {
+				lastErr = nil
+				return 42, "success", nil
+			}
+			lastErr = retryErr.Err
+			if retryErr.Retryable {
+				return 42, "retryableerror", nil
+			}
+			return nil, "quit", retryErr.Err
+		},
+	}
+	_, waitErr := conf.WaitForState()
+	lastErrMu.Lock()
+	defer lastErrMu.Unlock()
+	// The last error the attempt itself gave is more useful than "timeout while waiting".
+	if lastErr == nil {
+		return waitErr
+	}
+	return lastErr
 }
