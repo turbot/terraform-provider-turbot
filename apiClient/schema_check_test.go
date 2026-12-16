@@ -35,6 +35,7 @@ func withProperties(builder func([]interface{}) string, properties []interface{}
 
 var documentBuilders = map[string]func() []string{
 	"activateGrantMutation":                   one(activateGrantMutation),
+	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGoogleDirectoryMutation":           withProperties(createGoogleDirectoryMutation, googleDirectoryProperties),
 	"createGrantMutation":                     one(createGrantMutation),
 	"createGroupProfileMutation":              withProperties(createGroupProfileMutation, groupProfileProperties),
@@ -52,6 +53,7 @@ var documentBuilders = map[string]func() []string{
 	"createTypedFilterMutation":               one(createTypedFilterMutation),
 	"createWatchMutation":                     one(createWatchMutation),
 	"deactivateGrantMutation":                 one(deactivateGrantMutation),
+	"deleteExemptionMutation":                 one(deleteExemptionMutation),
 	"deleteGrantMutation":                     one(deleteGrantMutation),
 	"deleteGroupProfileMutation":              one(deleteGroupProfileMutation),
 	"deleteGuardrailMutation":                 one(deleteGuardrailMutation),
@@ -87,6 +89,7 @@ var documentBuilders = map[string]func() []string{
 			readControlQuery(ControlTypeArgument("tmod:@turbot/turbot#/control/types/controlInstalled", "178806515411691")),
 		}
 	},
+	"readExemptionQuery":                   one(readExemptionQuery),
 	"readFullResourceQuery":                one(readFullResourceQuery),
 	"readGoogleDirectoryQuery":             one(readGoogleDirectoryQuery),
 	"readGrantQuery":                       one(readGrantQuery),
@@ -106,6 +109,7 @@ var documentBuilders = map[string]func() []string{
 	"readSmartFolderQuery":               one(readSmartFolderQuery),
 	"readTypedFilterQuery":               one(readTypedFilterQuery),
 	"readWatchQuery":                     one(readWatchQuery),
+	"updateExemptionMutation":            one(updateExemptionMutation),
 	"uninstallModMutation":               one(uninstallModMutation),
 	"unMuteControlMutation":              one(unMuteControlMutation),
 	"updateGoogleDirectoryMutation":      withProperties(updateGoogleDirectoryMutation, googleDirectoryProperties),
@@ -255,4 +259,18 @@ func TestADocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
 	assert.Error(t, err, "the document is refused before any variables are made for it")
 	assert.Nil(t, variables)
 	assert.Contains(t, schemacheck.Check(document, map[string]interface{}{}).Error(), `Cannot query field "titel"`)
+}
+
+// The schema holds the exemption's types, so an exemption document with a field it lacks is refused rather than passed
+// for want of anything to compare it with.
+func TestAnExemptionDocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
+	document := strings.Replace(readExemptionQuery(), "resourceFilterId", "resourceFiltreId", 1)
+	_, err := schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "resourceFiltreId" on type "Exemption"`)
+
+	document = strings.Replace(createExemptionMutation(), "createExemption", "createExemptions", 1)
+	_, err = schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "createExemptions" on type "Mutation"`)
 }
