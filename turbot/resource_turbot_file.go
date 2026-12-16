@@ -93,12 +93,10 @@ func resourceTurbotFileCreate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(turbotMetadata.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the file exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(turbotMetadata.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(turbotMetadata.ParentId, "parent_akas", d, meta)
 	// save the formatted data: this is to ensure the acceptance tests behave in a consistent way regardless of the ordering of the json data
 	d.Set("content", helpers.FormatJson(d.Get("content").(string)))
 	d.Set("title", title)

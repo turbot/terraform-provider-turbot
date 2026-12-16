@@ -113,12 +113,10 @@ func resourceTurbotProfileCreate(d *schema.ResourceData, meta interface{}) error
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(profile.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the profile exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(profile.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(profile.Turbot.ParentId, "parent_akas", d, meta)
 	// assign results back into ResourceData
 	d.Set("parent", profile.Parent)
 	d.Set("title", profile.Title)

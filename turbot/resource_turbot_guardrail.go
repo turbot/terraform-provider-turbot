@@ -181,7 +181,7 @@ func resourceTurbotGuardrailCreate(d *schema.ResourceData, meta interface{}) err
 		return err
 	}
 	d.SetId(id)
-	return resourceTurbotGuardrailRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotGuardrailRead)
 }
 
 func resourceTurbotGuardrailRead(d *schema.ResourceData, meta interface{}) error {

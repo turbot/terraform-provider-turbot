@@ -1,6 +1,7 @@
 package turbot
 
 import (
+	"log"
 	"sync"
 	"time"
 
@@ -93,6 +94,29 @@ func setConfiguredTags(d *schema.ResourceData, remote map[string]interface{}) {
 		return
 	}
 	d.Set("tags", remote)
+}
+
+// storeAkasOfNewObject is storeAkas for a create, run after the new object's id is in the ResourceData. The akas only
+// feed the diff of the argument that names a parent, and the next refresh reads them again, so a failure to read them
+// must not fail the create: the error would leave Terraform with an object it made and never recorded, or a tainted one
+// it would replace. It logs a warning and goes on.
+func storeAkasOfNewObject(aka, propertyName string, d *schema.ResourceData, meta interface{}) {
+	if err := storeAkas(aka, propertyName, d, meta); err != nil {
+		log.Printf("[WARN] object %s was created, but its %s could not be read, so they stay empty until the next refresh: %s", d.Id(), propertyName, err)
+	}
+}
+
+// readNewObject is the read a create runs to fill in what the create did not return. The id is in the ResourceData
+// already, and a failure of the read keeps it there: the object exists in Guardrails, the next refresh reads it again,
+// and an error would have Terraform taint the object and replace it. Read clears the id when it finds nothing, so the
+// id goes back.
+func readNewObject(d *schema.ResourceData, meta interface{}, read func(*schema.ResourceData, interface{}) error) error {
+	id := d.Id()
+	if err := read(d, meta); err != nil {
+		log.Printf("[WARN] object %s was created, but reading it back failed, so its state is filled in by the next refresh: %s", id, err)
+		d.SetId(id)
+	}
+	return nil
 }
 
 // retryPollInterval is how long retryUntil waits between two attempts. Zero keeps the Terraform SDK's own backoff

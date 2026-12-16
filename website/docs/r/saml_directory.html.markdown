@@ -34,17 +34,17 @@ The following arguments are supported:
 - `description` - (Optional) Brief description of the purpose and details of the directory.
 - `entry_point` - (Required) Defines the identity provider single sign-on URL.
 - `certificate` - (Required) The public key certificate ([base64-encoded](https://tools.ietf.org/html/rfc4648#section-4) ) which provides SAML entry point access
-- `profile_id_template` - (Required) A template to generate profile id for users authenticated through this directory. For example, email id of the user.
+- `profile_id_template` - (Required) A template to generate profile id for users authenticated through this directory. For example, email id of the user. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
 - `issuer` - (Optional) a URL that uniquely identifies your SAML identity provider. A refresh reads it back, so a change made outside Terraform shows in the next plan. Left out, it takes the value Guardrails holds and plans no change.
 - `name_id_format` - (Optional) The name identifier format to request from the identity provider. Usually the Email Address is the accepted format.It accepts one of the two values - `UNSPECIFIED` and `EMAIL`. Defaults to `UNSPECIFIED`
 - `sign_requests` - (Optional) Whether to sign authentication requests: `true` or `false`. If `true`, requests are signed with `signature_private_key` and `signature_algorithm`.
 - `signature_private_key` - (Optional) Private key used to sign authentication requests, in multiline PEM format starting with -----BEGIN PRIVATE KEY-----. Guardrails stores the key as a secret and does not return it. Terraform therefore cannot detect a change to the key made outside Terraform, and removing the key from the configuration does not remove it from Guardrails.
 - `signature_algorithm` - (Optional) The algorithm used to sign requests: `SHA1`, `SHA256` or `SHA512`. Defaults to `SHA1`.
-- `allow_group_syncing` -  (Optional) Boolean value to indicate whether groups will be synchronized for SAML users. Defaults to `false`.
-- `allow_idp_initiated_sso` -  (Optional) Boolean value to indicate whether directory allows IDP-initiated SSO. Defaults to `false`.
+- `allow_group_syncing` -  (Optional) Boolean value to indicate whether groups will be synchronized for SAML users. Defaults to `false`. Setting it back to `false` turns it off in Guardrails.
+- `allow_idp_initiated_sso` -  (Optional) Boolean value to indicate whether directory allows IDP-initiated SSO. Defaults to `false`. Setting it back to `false` turns it off in Guardrails.
 - `profile_groups_attribute` - (Optional) Attribute returning list of groups that a SAML user is a part of.
 - `group_filter` -  (Optional) Regular expression to filter out groups that are to be synced from SAML.
-- `tags` - (Optional) User defined label for grouping resources.
+- `tags` - (Optional) User defined label for grouping resources. An update adds and changes tags, and removes one that the configuration no longer has.
 
 ## Attributes Reference
 

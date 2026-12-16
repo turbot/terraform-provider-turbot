@@ -38,8 +38,8 @@ The following arguments are supported:
 
 In addition to all the arguments above, the following attributes are exported:
 
-- `description` - A brief description for the watch.
-- `handler` - The handler object for the watch.
+- `description` - (Deprecated) A brief description for the watch. Guardrails sets it, and a value in the configuration is ignored and shows a deprecation warning.
+- `handler` - (Deprecated) The handler object for the watch. Guardrails sets it from `action`, and a value in the configuration is ignored and shows a deprecation warning.
 - `id` - Unique identifier of the watch.
 
 ## Import
