@@ -226,6 +226,16 @@ var fakeComputedType = map[string]string{
 	"createTurbotDirectory": "turbot",
 }
 
+// fakeMergesTags are the updates that merge the tags they send into the stored ones, as Guardrails does for a directory.
+// A write that is not here replaces them.
+var fakeMergesTags = map[string]bool{
+	"updateGoogleDirectory": true,
+	"updateLdapDirectory":   true,
+	"updateLocalDirectory":  true,
+	"updateSamlDirectory":   true,
+	"updateTurbotDirectory": true,
+}
+
 // fakeStoredAs is the name Guardrails stores an input under when it differs from the input's own: the Google client
 // id goes in as clientId and is stored as clientID, which is what the provider's read asks for.
 var fakeStoredAs = map[string]map[string]string{
@@ -279,6 +289,14 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 			obj["type"] = map[string]interface{}{"uri": value}
 		case key == "parent":
 			meta["parentId"] = f.resolve(fmt.Sprint(value))
+		case key == "tags" && fakeMergesTags[call.Op]:
+			// An update merges tags into the ones the directory holds, and a key sent as null is removed.
+			tags, _ := meta["tags"].(map[string]interface{})
+			if tags == nil {
+				tags = map[string]interface{}{}
+			}
+			fakeMerge(tags, value)
+			meta["tags"] = tags
 		case key == "tags" || key == "akas":
 			meta[key] = value
 		case key == "metadata":

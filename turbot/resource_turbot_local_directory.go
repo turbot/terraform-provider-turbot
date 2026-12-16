@@ -24,6 +24,8 @@ func resourceTurbotLocalDirectory() *schema.Resource {
 		Update: resourceTurbotLocalDirectoryUpdate,
 		Delete: resourceTurbotLocalDirectoryDelete,
 		Exists: resourceTurbotLocalDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: refuseChangeInPlace("local directory", "profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotLocalDirectoryImport,
 		},
@@ -91,12 +93,10 @@ func resourceTurbotLocalDirectoryCreate(d *schema.ResourceData, meta interface{}
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(localDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(localDirectory.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(localDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign properties coming back from create graphQl API
 	d.Set("parent", localDirectory.Parent)
 	d.Set("title", localDirectory.Title)
@@ -136,6 +136,7 @@ func resourceTurbotLocalDirectoryUpdate(d *schema.ResourceData, meta interface{}
 
 	// build mutation payload
 	input := mapFromResourceData(d, getLocalDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 	// do update
 	localDirectory, err := client.UpdateLocalDirectory(input)

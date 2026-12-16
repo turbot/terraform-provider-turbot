@@ -47,19 +47,28 @@ func resourceTurbotWatch() *schema.Resource {
 				Optional: true,
 				Computed: true,
 			},
+			// Guardrails owns both: the update has no field to send either with. They are read back, and a value in the
+			// configuration is ignored, so it plans no change.
 			"description": {
-				Type:     schema.TypeString,
-				Optional: true,
-				Computed: true,
+				Type:             schema.TypeString,
+				Optional:         true,
+				Computed:         true,
+				Deprecated:       "description has been deprecated and is not used: Guardrails sets it, and a value here is ignored.",
+				DiffSuppressFunc: suppressAlways,
 			},
 			"handler": {
-				Type:     schema.TypeMap,
-				Optional: true,
-				Computed: true,
+				Type:             schema.TypeMap,
+				Optional:         true,
+				Computed:         true,
+				Deprecated:       "handler has been deprecated and is not used: Guardrails sets it from action, and a value here is ignored.",
+				DiffSuppressFunc: suppressAlways,
 			},
 		},
 	}
 }
+
+// suppressAlways hides every difference between state and configuration of an argument the provider only reads.
+func suppressAlways(k, old, new string, d *schema.ResourceData) bool { return true }
 
 func resourceTurbotWatchExists(d *schema.ResourceData, meta interface{}) (b bool, e error) {
 	client := meta.(*apiClient.Client)
@@ -81,7 +90,7 @@ func resourceTurbotWatchCreate(d *schema.ResourceData, meta interface{}) error {
 	// assign the id
 	d.SetId(watch.Turbot.Id)
 
-	return resourceTurbotWatchRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotWatchRead)
 }
 
 func resourceTurbotWatchUpdate(d *schema.ResourceData, meta interface{}) error {

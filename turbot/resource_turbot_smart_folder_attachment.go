@@ -103,22 +103,21 @@ func resourceTurbotSmartFolderAttachmentCreate(d *schema.ResourceData, meta inte
 		return err
 	}
 
+	// Record the attachment first: it exists in Guardrails now, so a failure below must not leave it out of state.
+	// Always store the resolved numeric ID in state and the state ID so parseSmartFolderId
+	// (which splits on the first underscore) works correctly for all input formats.
+	d.SetId(buildId(resolvedSmartFolderId, resource))
+	d.Set("resource", resource)
+	d.Set("smart_folder", resolvedSmartFolderId)
+
 	// Store resource AKAs for DiffSuppressFunc on the resource field
-	if err := storeAkas(resource, "resource_akas", d, meta); err != nil {
-		return err
-	}
+	storeAkasOfNewObject(resource, "resource_akas", d, meta)
 	// Reuse AKAs from the already-fetched smart folder identity to avoid a second round-trip
 	smartFolderAkas := sfIdentity.Akas
 	if len(smartFolderAkas) == 0 {
 		smartFolderAkas = []string{resolvedSmartFolderId}
 	}
 	d.Set("smart_folder_akas", smartFolderAkas)
-
-	// Always store the resolved numeric ID in state and the state ID so parseSmartFolderId
-	// (which splits on the first underscore) works correctly for all input formats.
-	d.SetId(buildId(resolvedSmartFolderId, resource))
-	d.Set("resource", resource)
-	d.Set("smart_folder", resolvedSmartFolderId)
 	return nil
 }
 

@@ -162,7 +162,7 @@ func resourceTurbotNotificationPlanCreate(d *schema.ResourceData, meta interface
 			return err
 		}
 	}
-	return resourceTurbotNotificationPlanRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotNotificationPlanRead)
 }
 
 func resourceTurbotNotificationPlanRead(d *schema.ResourceData, meta interface{}) error {

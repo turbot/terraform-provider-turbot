@@ -30,6 +30,8 @@ func resourceGoogleDirectory() *schema.Resource {
 		Update: resourceTurbotGoogleDirectoryUpdate,
 		Delete: resourceTurbotGoogleDirectoryDelete,
 		Exists: resourceTurbotGoogleDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: refuseChangeInPlace("Google directory", "profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotGoogleDirectoryImport,
 		},
@@ -131,16 +133,14 @@ func resourceTurbotGoogleDirectoryCreate(d *schema.ResourceData, meta interface{
 	if err != nil {
 		return err
 	}
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
+	d.SetId(turbotMetadata.Id)
 	// assign computed properties
 	if err = storeClientSecret(d, input["clientSecret"].(string)); err != nil {
 		return err
 	}
 	// set parent_akas property by loading parent resource and fetching the akas
-	if err := storeAkas(turbotMetadata.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
-	d.SetId(turbotMetadata.Id)
+	storeAkasOfNewObject(turbotMetadata.ParentId, "parent_akas", d, meta)
 	d.Set("status", input["status"])
 	d.Set("directory_type", input["directoryType"])
 	return nil
@@ -181,6 +181,7 @@ func resourceTurbotGoogleDirectoryUpdate(d *schema.ResourceData, meta interface{
 
 	// build mutation payload
 	input := mapFromResourceData(d, getGoogleDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 	// do update
 	turbotMetadata, err := client.UpdateGoogleDirectory(input)
