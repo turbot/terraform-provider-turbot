@@ -159,12 +159,10 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 		return err
 	}
 
-	// set parent_akas property by loading parent resource and fetching the akas
-	if err := storeAkas(samlDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(samlDirectory.Turbot.Id)
+	// set parent_akas property by loading parent resource and fetching the akas
+	storeAkasOfNewObject(samlDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign Read query properties
 	d.Set("status", strings.ToUpper(samlDirectory.Status))
 	d.Set("parent", samlDirectory.Parent)
