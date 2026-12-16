@@ -297,7 +297,7 @@ type Exemption {
   description: String
   effect: String
   expires: String
-  guardrails(paging: String): ExemptionGuardrails
+  guardrails(filter: [String], paging: String): Guardrails
   reason: String
   resourceFilter: String
   resourceFilterId: ID
@@ -309,11 +309,6 @@ enum ExemptionEffect {
   CHECK
   MUTE
   ENFORCE_IF_NEW
-}
-
-type ExemptionGuardrails {
-  items: [Guardrail]
-  paging: ListPaging
 }
 
 type FeatureFlag {
@@ -383,6 +378,11 @@ input GuardrailSettingInput {
 type GuardrailType {
   policyTypes: PolicyTypes
   uri: String!
+}
+
+type Guardrails {
+  items: [Guardrail]
+  paging: ListPaging
 }
 
 input InstallModInput {
