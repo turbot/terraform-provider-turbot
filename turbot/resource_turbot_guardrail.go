@@ -49,6 +49,18 @@ func validateGuardrailResourceType(value interface{}, key string) ([]string, []e
 	return nil, nil
 }
 
+// validateGuardrailSeverity accepts the five levels of the Guardrails GuardrailSeverity enum, in
+// capitals as the API writes them.
+func validateGuardrailSeverity(value interface{}, key string) ([]string, []error) {
+	severity, _ := value.(string)
+	for _, level := range apiClient.GuardrailSeverities {
+		if severity == level {
+			return nil, nil
+		}
+	}
+	return nil, []error{fmt.Errorf("%q must be one of %s, got %q", key, strings.Join(apiClient.GuardrailSeverities, ", "), severity)}
+}
+
 func resourceTurbotGuardrail() *schema.Resource {
 	return &schema.Resource{
 		Create:        resourceTurbotGuardrailCreate,
@@ -128,6 +140,15 @@ func resourceTurbotGuardrail() *schema.Resource {
 					ValidateFunc: validateGuardrailResourceType,
 				},
 			},
+			"severity": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				ValidateFunc: validateGuardrailSeverity,
+			},
+			"notification_plan_id": {
+				Type:     schema.TypeString,
+				Optional: true,
+			},
 			"setting": {
 				Type:     schema.TypeSet,
 				Optional: true,
@@ -141,6 +162,9 @@ func resourceTurbotGuardrailCreate(d *schema.ResourceData, meta interface{}) err
 	client := meta.(*apiClient.Client)
 
 	if err := requireResourceTypesSupport(d, client); err != nil {
+		return err
+	}
+	if err := requireSeverityAndPlanSupport(d, client, true); err != nil {
 		return err
 	}
 	guardrailType, err := client.ReadGuardrailType(d.Get("type").(string))
@@ -171,7 +195,34 @@ func resourceTurbotGuardrailRead(d *schema.ResourceData, meta interface{}) error
 		}
 		return err
 	}
-	return setGuardrailState(d, guardrail)
+	if err := setGuardrailState(d, guardrail); err != nil {
+		return err
+	}
+	return d.Set("notification_plan_id", guardrailNotificationPlanState(d, client, guardrail.NotificationPlanId()))
+}
+
+// guardrailNotificationPlanState is the value the state holds for the chosen plan. The server may
+// name the plan by its id where the configuration named it by an aka, such as the built-in guardrail
+// plan's, so a plan the state holds that is the same plan the server holds is kept as it was
+// written. It asks the server only when the two differ, and a plan it cannot read is not kept.
+func guardrailNotificationPlanState(d *schema.ResourceData, client *apiClient.Client, serverPlan string) string {
+	prior, _ := d.Get("notification_plan_id").(string)
+	if prior == "" || serverPlan == "" || prior == serverPlan {
+		return serverPlan
+	}
+	plan, err := client.ReadNotificationPlan(prior)
+	if err != nil {
+		return serverPlan
+	}
+	if plan.Id == serverPlan {
+		return prior
+	}
+	for _, aka := range plan.Akas {
+		if aka == serverPlan {
+			return prior
+		}
+	}
+	return serverPlan
 }
 
 func resourceTurbotGuardrailUpdate(d *schema.ResourceData, meta interface{}) error {
@@ -181,6 +232,9 @@ func resourceTurbotGuardrailUpdate(d *schema.ResourceData, meta interface{}) err
 		if err := requireResourceTypesSupport(d, client); err != nil {
 			return err
 		}
+	}
+	if err := requireSeverityAndPlanSupport(d, client, false); err != nil {
+		return err
 	}
 	var guardrailType *apiClient.GuardrailType
 	if d.HasChange("setting") {
@@ -237,6 +291,9 @@ func resourceTurbotGuardrailCustomizeDiff(d *schema.ResourceDiff, meta interface
 		}
 	}
 	if err := checkResourceTypesSupport(d, meta); err != nil {
+		return err
+	}
+	if err := checkSeverityAndPlanSupport(d, meta); err != nil {
 		return err
 	}
 	if d.Id() == "" {
@@ -309,6 +366,52 @@ func requireResourceTypesSupport(d *schema.ResourceData, client *apiClient.Clien
 	return nil
 }
 
+// checkSeverityAndPlanSupport refuses severity and notification_plan_id at plan on a server that
+// cannot take them, and notification_plan_id with the Notifications preview off. It asks the server
+// only about an argument that is set, so a configuration with neither makes no extra request and
+// plans as before. An argument whose value is not yet known counts as set. With no client it
+// passes, and apply checks again.
+func checkSeverityAndPlanSupport(d *schema.ResourceDiff, meta interface{}) error {
+	client, ok := meta.(*apiClient.Client)
+	if !ok || client == nil {
+		return nil
+	}
+	isSet := func(key string) bool {
+		return !d.NewValueKnown(key) || d.Get(key).(string) != ""
+	}
+	if isSet("severity") {
+		if err := client.RequireGuardrailSeverity(); err != nil {
+			return err
+		}
+	}
+	if isSet("notification_plan_id") {
+		if err := client.RequireGuardrailNotificationPlan(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// requireSeverityAndPlanSupport is the same refusal at apply, for a guardrail that is made with one
+// of them or has it set to a value. Removing one needs no check: a guardrail that has it came from a
+// server that has it.
+func requireSeverityAndPlanSupport(d *schema.ResourceData, client *apiClient.Client, creating bool) error {
+	wanted := func(key string) bool {
+		return d.Get(key).(string) != "" && (creating || d.HasChange(key))
+	}
+	if wanted("severity") {
+		if err := client.RequireGuardrailSeverity(); err != nil {
+			return err
+		}
+	}
+	if wanted("notification_plan_id") {
+		if err := client.RequireGuardrailNotificationPlan(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func resourceTypesSet(value interface{}) *schema.Set {
 	if set, ok := value.(*schema.Set); ok && set != nil {
 		return set
@@ -357,6 +460,11 @@ func guardrailCreateInput(d *schema.ResourceData, guardrailType *apiClient.Guard
 	}
 	if types := guardrailResourceTypeList(d.Get("resource_types")); len(types) > 0 {
 		input["resourceTypes"] = types
+	}
+	for terraformName, turbotName := range map[string]string{"severity": "severity", "notification_plan_id": "notificationPlanId"} {
+		if value := d.Get(terraformName).(string); value != "" {
+			input[turbotName] = value
+		}
 	}
 	if action := d.Get("action").([]interface{}); len(action) > 0 {
 		actionInput, err := guardrailActionInput(action[0].(map[string]interface{}))
@@ -444,6 +552,18 @@ func guardrailUpdateInput(d *schema.ResourceData, guardrailType *apiClient.Guard
 		// change nothing, so removing the argument sends an empty list, never nothing.
 		input["resourceTypes"] = guardrailResourceTypeList(d.Get("resource_types"))
 	}
+	// Left out of an update, each of these changes nothing, so removing the argument sends null: the
+	// guardrail then follows its type's severity, or the default guardrail plan, again.
+	for terraformName, turbotName := range map[string]string{"severity": "severity", "notification_plan_id": "notificationPlanId"} {
+		if !d.HasChange(terraformName) {
+			continue
+		}
+		if value := d.Get(terraformName).(string); value != "" {
+			input[turbotName] = value
+		} else {
+			input[turbotName] = nil
+		}
+	}
 	if d.HasChange("resource_filter") || d.HasChange("resource_filter_id") {
 		if filterId := d.Get("resource_filter_id").(string); filterId != "" {
 			input["resourceFilterId"] = filterId
@@ -505,6 +625,7 @@ func setGuardrailState(d *schema.ResourceData, guardrail *apiClient.Guardrail) e
 	d.Set("account_filter_id", guardrail.AccountFilterId)
 	d.Set("resource_filter", guardrail.ResourceFilter)
 	d.Set("resource_filter_id", guardrail.ResourceFilterId)
+	d.Set("severity", guardrail.Severity)
 	d.Set("tags", guardrail.Turbot.Tags)
 	d.Set("akas", guardrail.Turbot.Akas)
 	if err := d.Set("resource_types", guardrail.ResourceTypes()); err != nil {

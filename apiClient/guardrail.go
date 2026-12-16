@@ -4,7 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 )
+
+// GuardrailSeverities are the levels a guardrail can set for itself, which is the Guardrails
+// GuardrailSeverity enum.
+var GuardrailSeverities = []string{"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}
 
 var ErrGuardrailNotFound = errors.New("guardrail not found")
 
@@ -17,7 +22,7 @@ func (client *Client) CreateGuardrail(input map[string]interface{}) (string, err
 	variables := map[string]interface{}{"input": input}
 
 	if err := client.doRequest(createGuardrailMutation(), variables, responseData); err != nil {
-		return "", fmt.Errorf("error creating guardrail: %s", err.Error())
+		return "", guardrailError("creating guardrail", err)
 	}
 	if responseData.Guardrail == nil || responseData.Guardrail.Turbot.Id == "" {
 		return "", errors.New("error creating guardrail: the server returned no guardrail")
@@ -30,7 +35,7 @@ func (client *Client) CreateGuardrail(input map[string]interface{}) (string, err
 func (client *Client) ReadGuardrail(id string) (*Guardrail, error) {
 	responseData := &GuardrailResponse{}
 
-	if err := client.doRequest(readGuardrailQuery(), map[string]interface{}{"id": id}, responseData); err != nil {
+	if err := client.doRequest(readGuardrailQuery(client.guardrailReadsSeverity()), map[string]interface{}{"id": id}, responseData); err != nil {
 		return nil, fmt.Errorf("error reading guardrail: %s", err.Error())
 	}
 	guardrail := responseData.Guardrail
@@ -69,6 +74,85 @@ func (client *Client) GuardrailSupportsResourceTypes() (bool, error) {
 	return true, nil
 }
 
+// NotificationPlanId is the notification plan the guardrail chose, empty when it follows the
+// default guardrail plan. The server holds it as the `notificationPlanId` key of `data`, which is
+// absent or null when none is chosen. The plan in use, which may be the default, is not it.
+func (guardrail *Guardrail) NotificationPlanId() string {
+	id, _ := guardrail.Data["notificationPlanId"].(string)
+	return id
+}
+
+// GuardrailSupportsSeverity reports whether the server's guardrail API has a severity: both the
+// create and the update input take `severity`, and a guardrail reads with one. Guardrails 5.61 does
+// not. It is asked of the server once per provider run.
+func (client *Client) GuardrailSupportsSeverity() (bool, error) {
+	return client.guardrailInputsHave("severity")
+}
+
+// GuardrailSupportsNotificationPlan is the same question for `notificationPlanId`.
+func (client *Client) GuardrailSupportsNotificationPlan() (bool, error) {
+	return client.guardrailInputsHave("notificationPlanId")
+}
+
+func (client *Client) guardrailInputsHave(field string) (bool, error) {
+	return client.hasInputFields([][2]string{{"CreateGuardrailInput", field}, {"UpdateGuardrailInput", field}})
+}
+
+// guardrailReadsSeverity says whether a read of a guardrail selects `severity`. A server that cannot
+// be asked is read as one without it, which is how a guardrail read before the field existed: a
+// refresh then needs no more than it did, and a configuration that sets severity has already been
+// refused or has failed at plan, where the same question is asked and its failure is said.
+func (client *Client) guardrailReadsSeverity() bool {
+	supported, err := client.GuardrailSupportsSeverity()
+	return err == nil && supported
+}
+
+// RequireGuardrailSeverity is the check a plan and an apply make before they set a guardrail's
+// severity: the server's API has one.
+func (client *Client) RequireGuardrailSeverity() error {
+	supported, err := client.GuardrailSupportsSeverity()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return client.guardrailArgumentUnsupported("severity", "a severity on a guardrail", "follows its type's severity")
+	}
+	return nil
+}
+
+// RequireGuardrailNotificationPlan is the same check for the notification plan of a guardrail,
+// which is part of the Notifications preview: the server's API has it, and the preview is on.
+func (client *Client) RequireGuardrailNotificationPlan() error {
+	supported, err := client.GuardrailSupportsNotificationPlan()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return client.guardrailArgumentUnsupported("notification_plan_id", "a notification plan on a guardrail", "follows the default guardrail plan")
+	}
+	if err := client.requireNotificationsPreview(); err != nil {
+		return fmt.Errorf("notification_plan_id: %s", err.Error())
+	}
+	return nil
+}
+
+func (client *Client) guardrailArgumentUnsupported(argument, what, instead string) error {
+	if version, err := client.GetTurbotWorkspaceVersion(); err == nil && version != nil {
+		return fmt.Errorf("%s needs Guardrails 5.63 or later. This workspace runs %s, whose API has no %s. Remove %s, and the guardrail %s.", argument, version.String(), what, argument, instead)
+	}
+	return fmt.Errorf("%s needs Guardrails 5.63 or later. This workspace's API has no %s. Remove %s, and the guardrail %s.", argument, what, argument, instead)
+}
+
+// guardrailError wraps a failed write with what was being done. A server that refuses a notification
+// plan because the preview went off after the plan is said in the provider's words, the same as the
+// check at plan.
+func guardrailError(doing string, err error) error {
+	if strings.Contains(err.Error(), NotificationsFlagId) {
+		return errors.New(NotificationsPreviewOffMessage)
+	}
+	return fmt.Errorf("error %s: %s", doing, err.Error())
+}
+
 func (client *Client) ReadGuardrailType(uri string) (*GuardrailType, error) {
 	responseData := &GuardrailTypeResponse{}
 
@@ -86,7 +170,7 @@ func (client *Client) UpdateGuardrail(input map[string]interface{}) error {
 	variables := map[string]interface{}{"input": input}
 
 	if err := client.doRequest(updateGuardrailMutation(), variables, &responseData); err != nil {
-		return fmt.Errorf("error updating guardrail: %s", err.Error())
+		return guardrailError("updating guardrail", err)
 	}
 	return nil
 }

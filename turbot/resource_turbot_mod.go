@@ -170,7 +170,7 @@ func modInstall(d *schema.ResourceData, meta interface{}) error {
 	// now poll the mod resource to wait for the correct version
 	targetBuild := mod.Build
 	log.Printf("Wait for mod installation, targetBuild: %s", targetBuild)
-	err = resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+	err = retryUntil(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
 		installedVersion, installedBuild, err := getInstalledModVersion(modId, client)
 		if installedBuild == targetBuild {
 			log.Printf("installed version: %s, installed build: %s, target build: %s, mod is installed!", installedVersion, installedBuild, targetBuild)

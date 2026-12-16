@@ -1,6 +1,10 @@
 package turbot
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -8,51 +12,115 @@ import (
 	"github.com/hashicorp/terraform/helper/schema"
 )
 
-// resourcesWithoutLifecycleTests are the registered resources that still have no offline lifecycle test of their own
-// (create, read, update, delete and import against the fake Guardrails server). The list only shrinks.
+// resourcesWithoutLifecycleTests are the registered resources that have no offline lifecycle test of their own (create,
+// read, update, delete and import against the fake Guardrails server). It is empty, and the check below keeps it so:
+// a new resource ships with its lifecycle tests, in lifecycleCases (platform_lifecycle_cases_test.go and
+// identity_lifecycle_cases_test.go) or, when its life is not a create, an update and a delete of one object, in tests of
+// its own named in lifecycleTestsOutsideTheTable.
 //
-// To take a resource off it, add the resource to lifecycleCases in identity_lifecycle_cases_test.go (or to its own
-// table that TestEveryResourceHasLifecycleTestsOrIsListed counts), remove its name here, and lower the count below.
-// Never add a name to this list: a new resource ships with its lifecycle tests.
-var resourcesWithoutLifecycleTests = []string{
-	"turbot_control_mute",
-	"turbot_file",
-	"turbot_folder",
-	"turbot_guardrail",
-	"turbot_mod",
-	"turbot_policy_pack",
-	"turbot_policy_pack_attachment",
-	"turbot_policy_setting",
-	"turbot_resource",
-	"turbot_shadow_resource",
-	"turbot_smart_folder",
-	"turbot_smart_folder_attachment",
-	"turbot_typed_filter",
-	"turbot_watch",
-}
+// Never add a name here. A name is listed only to say that a resource has no tests yet, and the count below must go up
+// with it, which a review sees.
+var resourcesWithoutLifecycleTests = []string{}
 
 // countOfResourcesWithoutLifecycleTests is how many names the list holds. It is a number so the list cannot grow by
 // swapping one name for another: a change that adds one must raise this, and a review sees it.
-const countOfResourcesWithoutLifecycleTests = 14
+const countOfResourcesWithoutLifecycleTests = 0
 
-// resourcesWithOwnLifecycleTests have their create, read, update, delete and import tests in their own test file, not in
-// lifecycleCases. Nothing checks that file for you: add a name here only when it has all five.
-var resourcesWithOwnLifecycleTests = []string{
-	"turbot_notification_plan",     // resource_turbot_notification_plan_test.go
-	"turbot_notification_template", // resource_turbot_notification_template_test.go
-	"turbot_exemption",             // resource_turbot_exemption_test.go
+// lifecycleTests names, for a resource whose lifecycle tests are not a case of the table, the test that covers each part
+// of its life. A part a resource has no such operation for (an attachment has no update) is empty and names the test
+// of what happens instead.
+type lifecycleTests struct {
+	create, read, update, delete, imported string
+	// deletedOutside is the test of an object gone from the server, errors the test of a refusal by the server.
+	deletedOutside, errors string
+}
+
+func (l lifecycleTests) names() []string {
+	return []string{l.create, l.read, l.update, l.delete, l.imported, l.deletedOutside, l.errors}
+}
+
+// lifecycleTestsOutsideTheTable is every resource whose lifecycle tests are not a case of the table. A test named here
+// must exist in this package: the check below reads the test files.
+func lifecycleTestsOutsideTheTable() map[string]lifecycleTests {
+	byName := map[string]lifecycleTests{}
+	// The two attachments, which the tests run through one after the other, both by name.
+	attachment := lifecycleTests{
+		create: "TestAttachmentLifecycle", read: "TestAttachmentLifecycle", update: "TestAttachmentChangeReplaces",
+		delete: "TestAttachmentLifecycle", imported: "TestAttachmentChangeReplaces",
+		deletedOutside: "TestAttachmentDeletedOutsideTerraform", errors: "TestAttachmentServerErrors",
+	}
+	for _, a := range attachmentCases {
+		byName[a.resource] = attachment
+	}
+	byName["turbot_shadow_resource"] = lifecycleTests{
+		create: "TestShadowResourceLifecycle", read: "TestShadowResourceLifecycle", update: "TestShadowResourceChangeReplaces",
+		delete: "TestShadowResourceLifecycle", imported: "TestShadowResourceImport",
+		deletedOutside: "TestShadowResourceDeletedOutsideTerraform", errors: "TestShadowResourceWaitsAndRetries",
+	}
+	// The guardrail and the two notification resources were added with offline tests of their own, against a server
+	// scripted in the test (resource_turbot_guardrail*_test.go, notification_fake_server_test.go).
+	byName["turbot_guardrail"] = lifecycleTests{
+		create: "TestGuardrailCreateSendsResourceTypes", read: "TestGuardrailReadSetsResourceTypes",
+		update: "TestGuardrailUpdateSendsTheChosenTypes", delete: "TestGuardrailDeleteWithResourceTypesUsesItsOwnMutation",
+		imported: "TestGuardrailImportThenPlanShowsNoChange", deletedOutside: "TestGuardrailReadDropsStateWhenGone",
+		errors: "TestGuardrailReadKeepsStateOnOtherError",
+	}
+	byName["turbot_notification_plan"] = lifecycleTests{
+		create: "TestNotificationPlanCreateSendsOnlyWhatIsSet", read: "TestNotificationPlanReadSetsState",
+		update: "TestNotificationPlanUpdateSendsOnlyWhatChanged", delete: "TestNotificationPlanDeleteOfAPlanThatIsNotTheDefaultOnlyDeletes",
+		imported: "TestNotificationPlanImport", deletedOutside: "TestNotificationPlanReadGoneRemovesItFromState",
+		errors: "TestNotificationPlanDeleteRefusedWhileInUseSaysSoInTheServersWords",
+	}
+	byName["turbot_notification_template"] = lifecycleTests{
+		create: "TestNotificationTemplateCreateForEachOfTheSevenCases", read: "TestNotificationTemplateReadSetsState",
+		update: "TestNotificationTemplateUpdateSendsOnlyWhatChanged", delete: "TestNotificationTemplateDeleteOfOneThatIsNotTheDefaultOnlyDeletes",
+		imported: "TestNotificationTemplateImport", deletedOutside: "TestNotificationTemplateReadGoneRemovesItFromState",
+		errors: "TestNotificationTemplateDeleteOfAShippedTemplateIsRefusedInTheServersWords",
+	}
+	byName["turbot_exemption"] = lifecycleTests{
+		create: "TestExemptionLifecycle", read: "TestExemptionLifecycle", update: "TestExemptionLifecycle",
+		delete: "TestExemptionLifecycle", imported: "TestExemptionImport",
+		deletedOutside: "TestExemptionReadGoneRemovesItFromState",
+		errors:         "TestExemptionDeleteRefusedSaysSoInTheServersWords",
+	}
+	return byName
 }
 
 // lifecycleTested is every resource that has lifecycle tests, by name.
 func lifecycleTested() map[string]bool {
 	tested := map[string]bool{}
-	for _, name := range resourcesWithOwnLifecycleTests {
-		tested[name] = true
-	}
 	for _, c := range lifecycleCases() {
 		tested[c.resource] = true
 	}
+	for name := range lifecycleTestsOutsideTheTable() {
+		tested[name] = true
+	}
 	return tested
+}
+
+// testFunctions is the name of every test function of this package.
+func testFunctions(t *testing.T) map[string]bool {
+	t.Helper()
+	files, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading the package: %s", err)
+	}
+	found := map[string]bool{}
+	for _, file := range files {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file.Name(), nil, 0)
+		if err != nil {
+			t.Fatalf("parsing %s: %s", file.Name(), err)
+		}
+		for _, declaration := range parsed.Decls {
+			if fn, ok := declaration.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+				found[fn.Name.Name] = true
+			}
+		}
+	}
+	return found
 }
 
 func TestEveryResourceHasLifecycleTestsOrIsListed(t *testing.T) {
@@ -92,6 +160,28 @@ func TestEveryResourceHasLifecycleTestsOrIsListed(t *testing.T) {
 	if len(resourcesWithoutLifecycleTests) != countOfResourcesWithoutLifecycleTests {
 		t.Errorf("resourcesWithoutLifecycleTests holds %d names and countOfResourcesWithoutLifecycleTests says %d: the list only shrinks, so lower the count when you take a name off, and never raise it",
 			len(resourcesWithoutLifecycleTests), countOfResourcesWithoutLifecycleTests)
+	}
+}
+
+// A resource counted by tests of its own names a test for each part of its life, and each named test exists.
+func TestLifecycleTestsOutsideTheTableExist(t *testing.T) {
+	functions := testFunctions(t)
+	inTable := map[string]bool{}
+	for _, c := range lifecycleCases() {
+		inTable[c.resource] = true
+	}
+	for resource, tests := range lifecycleTestsOutsideTheTable() {
+		if inTable[resource] {
+			t.Errorf("%s is a case of the table and also names tests of its own", resource)
+		}
+		for _, name := range tests.names() {
+			switch {
+			case name == "":
+				t.Errorf("%s names no test for a part of its life", resource)
+			case !functions[name]:
+				t.Errorf("%s names %s, which is not a test of this package", resource, name)
+			}
+		}
 	}
 }
 

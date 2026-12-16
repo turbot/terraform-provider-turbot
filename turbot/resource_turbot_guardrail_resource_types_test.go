@@ -507,7 +507,7 @@ func TestGuardrailImportThenPlanShowsNoChange(t *testing.T) {
 }
 
 // Guardrails 5.61 has no resourceTypes, and its guardrail data holds none: a refresh reads as
-// before, with one request and no introspection.
+// before. The only question it asks the server is whether to select severity, and it asks that once.
 func TestGuardrailReadOnAServerWithoutResourceTypesCoversEveryType(t *testing.T) {
 	server := &testGuardrailServer{supported: false, data: `{}`}
 	d := testGuardrailData(t, testGuardrailRaw(nil))
@@ -519,8 +519,11 @@ func TestGuardrailReadOnAServerWithoutResourceTypesCoversEveryType(t *testing.T)
 	if got := d.Get("resource_types").(*schema.Set).Len(); got != 0 {
 		t.Fatalf("got %d types", got)
 	}
-	if len(server.requests) != 1 || server.introspections() != 0 {
-		t.Fatalf("a read is one request and asks nothing about the server, got %d", len(server.requests))
+	if len(server.requests) != 2 || server.introspections() != 1 {
+		t.Fatalf("a read asks once whether the server has severity, then reads, got %d requests", len(server.requests))
+	}
+	if strings.Contains(server.requests[1].Query, "severity") {
+		t.Fatal("a read on a server without severity must not select it")
 	}
 }
 
