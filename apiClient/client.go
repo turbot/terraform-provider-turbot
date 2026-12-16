@@ -124,8 +124,9 @@ func getCredentialsByPrecedence(config ClientConfig) (ClientCredentials, error) 
 
 // getKeysFromSource finds the access key and the secret key together, from one source: the
 // profile named in the block, else the environment, else the profile in TURBOT_PROFILE or the
-// default one. blockWorkspace is the workspace the block sets, if any. When it is empty the source
-// must also hold a workspace, and the environment is used only if it holds one.
+// default one. blockWorkspace is the workspace the block sets, if any. When it is empty, the
+// environment is used only if it holds a workspace too, and the default profile must hold one. A
+// profile named in the block need not: a workspace it lacks is found by getWorkspaceFromSource.
 func getKeysFromSource(config ClientConfig, blockWorkspace string) (ClientCredentials, error) {
 	needWorkspace := blockWorkspace == ""
 	if len(config.Profile) != 0 {
