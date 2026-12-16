@@ -139,30 +139,32 @@ func documentBuilderNames(t *testing.T, filename string, source interface{}) []s
 		return nil
 	}
 	var names []string
-	for _, declaration := range file.Decls {
-		name := ""
-		switch d := declaration.(type) {
-		case *ast.FuncDecl:
-			name = d.Name.Name
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				if value, ok := spec.(*ast.ValueSpec); ok && len(value.Names) > 0 {
-					name = value.Names[0].Name
-				}
-			}
-		}
-		builds := false
-		ast.Inspect(declaration, func(node ast.Node) bool {
-			if literal, ok := node.(*ast.BasicLit); ok && literal.Kind == token.STRING {
+	// holds is whether a declaration or a spec of a grouped const or var has a string that is a document in it.
+	holds := func(node ast.Node) bool {
+		found := false
+		ast.Inspect(node, func(inner ast.Node) bool {
+			if literal, ok := inner.(*ast.BasicLit); ok && literal.Kind == token.STRING {
 				text, err := strconv.Unquote(literal.Value)
 				if err == nil && documentLike.MatchString(strings.TrimSpace(text)) {
-					builds = true
+					found = true
 				}
 			}
 			return true
 		})
-		if builds && name != "" {
-			names = append(names, name)
+		return found
+	}
+	for _, declaration := range file.Decls {
+		switch d := declaration.(type) {
+		case *ast.FuncDecl:
+			if holds(d) {
+				names = append(names, d.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				if value, ok := spec.(*ast.ValueSpec); ok && len(value.Names) > 0 && holds(value) {
+					names = append(names, value.Names[0].Name)
+				}
+			}
 		}
 	}
 	return names
@@ -232,6 +234,7 @@ func TestADocumentBuilderAddedLaterIsFound(t *testing.T) {
 		"func anonymousQuery() string { return `query($id: ID!) { thing(id: $id) { id } }` }\n" +
 		"func tightMutation() string { return `mutation{ makeThing { id } }` }\n" +
 		"const constantQuery = `query ReadOther { other { id } }`\n" +
+		"const (\n  groupedFirst = `query First { first { id } }`\n  groupedPlain = \"plain\"\n  groupedSecond = `query Second { second { id } }`\n)\n" +
 		"var variableQuery = \"query ReadMore {\" + \"more { id } }\"\n" +
 		"func thingFragment() string { return `thing {\n id\n}` }\n" +
 		"func failure() error { return errors.New(\"query failed\") }\n" +
@@ -239,8 +242,8 @@ func TestADocumentBuilderAddedLaterIsFound(t *testing.T) {
 	found := documentBuilderNames(t, "added.go", source)
 
 	assert.ElementsMatch(t, []string{"readThingQuery", "deleteThingMutation", "rawQuery", "oneLineQuery", "anonymousQuery",
-		"tightMutation", "constantQuery", "variableQuery"}, found)
-	assert.Equal(t, []string{"anonymousQuery", "constantQuery", "deleteThingMutation", "oneLineQuery", "rawQuery", "readThingQuery",
+		"tightMutation", "constantQuery", "groupedFirst", "groupedSecond", "variableQuery"}, found)
+	assert.Equal(t, []string{"anonymousQuery", "constantQuery", "deleteThingMutation", "groupedFirst", "groupedSecond", "oneLineQuery", "rawQuery", "readThingQuery",
 		"tightMutation", "variableQuery"}, unlisted(found, documentBuilders))
 	assert.Empty(t, unlisted([]string{"createTypedFilterMutation"}, documentBuilders))
 }
