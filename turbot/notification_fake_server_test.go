@@ -14,6 +14,7 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
+	"github.com/turbot/terraform-provider-turbot/apiClient/schemacheck"
 	"github.com/turbot/terraform-provider-turbot/helpers"
 )
 
@@ -105,7 +106,7 @@ func newFakeNotificationServer() *fakeNotificationServer {
 
 func (s *fakeNotificationServer) client(t *testing.T) *apiClient.Client {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var request fakeRequest
 		_ = json.Unmarshal(body, &request)
@@ -115,7 +116,7 @@ func (s *fakeNotificationServer) client(t *testing.T) *apiClient.Client {
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, answer)
-	}))
+	})))
 	t.Cleanup(server.Close)
 	return &apiClient.Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
 }

@@ -50,12 +50,12 @@ func dataSourceTurbotControlRead(d *schema.ResourceData, meta interface{}) error
 		if controlTypeSet || resourceIdSet {
 			return fmt.Errorf("if 'id' is set, 'type' and 'resource' must not be set")
 		}
-		args = fmt.Sprintf(`id: "%s"`, controlId)
+		args = apiClient.ControlIdArgument(controlId.(string))
 	} else {
 		if !controlTypeSet || !resourceIdSet {
 			return fmt.Errorf("either 'id' or 'type' AND 'resource' must be set")
 		}
-		args = fmt.Sprintf(`uri: "%s", resourceId: "%s"`, controlType, resourceId)
+		args = apiClient.ControlTypeArgument(controlType.(string), resourceId.(string))
 	}
 
 	control, err := client.ReadControl(args)

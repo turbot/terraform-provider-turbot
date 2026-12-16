@@ -79,7 +79,7 @@ func testAccCheckControlMuteExists(resource string) resource.TestCheckFunc {
 			return fmt.Errorf("no Record ID is set")
 		}
 		client := testAccProvider.Meta().(*apiClient.Client)
-		_, err := client.ReadControl(rs.Primary.ID)
+		_, err := client.ReadControl(apiClient.ControlIdArgument(rs.Primary.ID))
 		if err != nil {
 			return fmt.Errorf("error fetching item with resource %s. %s", resource, err)
 		}
@@ -91,7 +91,7 @@ func testAccCheckControlMuteDestroy(s *terraform.State) error {
 	client := testAccProvider.Meta().(*apiClient.Client)
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type == "turbot_control_mute" {
-			_, err := client.ReadControl(rs.Primary.ID)
+			_, err := client.ReadControl(apiClient.ControlIdArgument(rs.Primary.ID))
 			if err == nil {
 				return fmt.Errorf("alert still exists")
 			}

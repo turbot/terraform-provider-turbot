@@ -15,6 +15,7 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
+	"github.com/turbot/terraform-provider-turbot/apiClient/schemacheck"
 )
 
 // fakeGuardrails is the one fake Guardrails server the resource tests share. It is an HTTP server inside the test: no
@@ -79,7 +80,7 @@ func newFakeGuardrails(t *testing.T) *fakeGuardrails {
 		staleBuildReads: map[string]int{},
 		hiddenLists:     map[string]hiddenList{},
 	}
-	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
+	f.server = httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(f.serve)))
 	t.Cleanup(f.server.Close)
 	return f
 }
