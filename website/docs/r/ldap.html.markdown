@@ -34,19 +34,19 @@ resource "turbot_ldap_directory" "test" {
 
 The following arguments are supported:
 
-- `parent` - (Required) ID or `aka` of the parent resource.
-- `profile_id_template` - (Required) A template to generate profile id for users authenticated through a ldap directory. For example, email id of the user.
+- `parent` - (Required) ID or `aka` of the parent resource. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
+- `profile_id_template` - (Required) A template to generate profile id for users authenticated through a ldap directory. For example, email id of the user. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
 - `password` - (Required) The password of the user specified in directory server.
 - `title` - (Required) Short and descriptive name to help identify the directory server.
 - `url` - (Required) The FQDN (fully qualified domain name) where the directory server is available. The FQDN also includes the protocol to be used for accessing the server.
 - `base` - (Required) The BaseDN of all the requests that are sent to LDAP server. In order for your users and groups to be found in an application, they must be located underneath the base DN.
 - `distinguished_name` - (Required) This is the username that Turbot Guardrails will use to authenticate with the directory server after connection has been established. Mostly referred to BindDN in LDAP.
-- `tls_enabled` - (Required) TLS setting for the directory server makes sure which certificates should be accepted, rejects those are not signed by a trusted CA.(Boolean)
-- `reject_unauthorized` - (Required) When TLS connection is set up, if this is set to `true`, Turbot Guardrails will not verify the TLS certificate that it receives from the server.(Boolean)
+- `tls_enabled` - (Required) TLS setting for the directory server makes sure which certificates should be accepted, rejects those are not signed by a trusted CA.(Boolean) Setting it to `false` turns it off in Guardrails.
+- `reject_unauthorized` - (Required) When TLS connection is set up, if this is set to `true`, Turbot Guardrails will not verify the TLS certificate that it receives from the server.(Boolean) Setting it to `false` turns it off in Guardrails.
 - `description` - (Optional) Brief description of the purpose and details of the directory.
 - `disabled_user_filter` - (Optional) The disabled user filter of the LDAP directory to connect to.
 - `group_object_filter` - (Optional) The filter string that lists all relevant groups in the LDAP server.
-- `group_profile_id_template` - (Optional) A template to generate the URN of the profile for groups retrieved from this directory.
+- `group_profile_id_template` - (Optional) A template to generate the URN of the profile for groups retrieved from this directory. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
 **Note**: The profile MUST be unique across all group profiles in Turbot Guardrails. However, it is possible to have multiple directories map its group to the same Group-Profile.
 - `group_search_filter` - (Optional) The provided filter is Nunjucks rendered with `groupname` provided as a data parameter.
 - `group_sync_filter` - (Optional) Used to filter out groups of a user which Turbot Guardrails should sync. If not specified, Turbot Guardrails will create GroupProfiles for all groups of a user.

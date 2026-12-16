@@ -15,6 +15,9 @@ import (
 // accepted, with its deprecation warning, but Guardrails has no such input and refuses a request that carries it.
 var samlDirectoryInputProperties = []interface{}{"title", "description", "status", "entry_point", "issuer", "certificate", "profile_id_template", "name_id_format", "sign_requests", "allow_idp_initiated_sso", "allow_group_syncing", "profile_groups_attribute", "group_filter", "signature_private_key", "signature_algorithm", "parent", "tags"}
 
+// the Boolean arguments, which the create and the update send whatever they hold: a false is a value to set
+var samlDirectoryBooleans = []string{"allow_idp_initiated_sso", "allow_group_syncing"}
+
 // exclude properties from input map to make a create call
 func getSamlDirectoryProperties() []interface{} {
 	excludedProperties := []string{"group_id_template", "tags", "profile_id_template"}
@@ -28,6 +31,8 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 		Update: resourceTurbotSamlDirectoryUpdate,
 		Delete: resourceTurbotSamlDirectoryDelete,
 		Exists: resourceTurbotSamlDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: refuseChangeInPlace("SAML directory", "profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotSamlDirectoryImport,
 		},
@@ -152,6 +157,7 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 
 	input := mapFromResourceData(d, samlDirectoryInputProperties)
 	setSignRequestsInput(input)
+	setBooleans(d, input, samlDirectoryBooleans...)
 	// set computed properties
 	input["status"] = "ACTIVE"
 	samlDirectory, err := client.CreateSamlDirectory(input)
@@ -212,6 +218,8 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 
 	input := mapFromResourceData(d, getSamlDirectoryProperties())
 	setSignRequestsInput(input)
+	setBooleans(d, input, samlDirectoryBooleans...)
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 
 	// update saml directory returns saml directory
