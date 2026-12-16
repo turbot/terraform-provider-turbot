@@ -78,6 +78,14 @@ func (f *fakeGuardrails) storeSpecial(call fakeCall, obj, meta, input map[string
 		}
 	case "createPolicySetting", "updatePolicySetting":
 		// A setting is read back as value and valueSource, the second being the YAML of the first.
+		if call.Op == "updatePolicySetting" {
+			// Guardrails replaces the whole setting: what an update leaves out, its value among them, is gone.
+			for key := range obj {
+				if key != "turbot" && key != "type" {
+					delete(obj, key)
+				}
+			}
+		}
 		obj["default"] = true
 		for key, value := range input {
 			switch key {
