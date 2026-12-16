@@ -162,7 +162,7 @@ func resourceTurbotNotificationTemplateCreate(d *schema.ResourceData, meta inter
 			return err
 		}
 	}
-	return resourceTurbotNotificationTemplateRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotNotificationTemplateRead)
 }
 
 func resourceTurbotNotificationTemplateRead(d *schema.ResourceData, meta interface{}) error {

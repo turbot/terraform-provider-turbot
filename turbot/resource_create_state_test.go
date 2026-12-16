@@ -1,6 +1,11 @@
 package turbot
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -33,8 +38,15 @@ func TestCreateKeepsTheObjectWhenTheReadAfterItFails(t *testing.T) {
 			f := c.server(t)
 			d := c.driver(t, f)
 			before := f.ids()
-			// storeAkas reads the parent with the resource query.
-			f.failOn("resource", "Service Unavailable: try again")
+			// storeAkas reads the parent with the resource query, and a create that reads the object back asks for it by
+			// the case's own read.
+			failing := []string{"resource"}
+			if c.read != "" {
+				failing = append(failing, c.read)
+			}
+			for _, op := range failing {
+				f.failOn(op, "Service Unavailable: try again")
+			}
 
 			state, err := d.create(c.config)
 
@@ -52,7 +64,9 @@ func TestCreateKeepsTheObjectWhenTheReadAfterItFails(t *testing.T) {
 
 			// The server answers again: the next refresh fills in what the read would have, and the next plan has no
 			// create and no replacement to make.
-			f.healOp("resource")
+			for _, op := range failing {
+				f.healOp(op)
+			}
 			refreshed, err := d.refresh(state)
 			if err != nil || refreshed == nil {
 				t.Fatalf("the refresh after the server recovered: %v, %v", refreshed, err)
@@ -146,5 +160,62 @@ func TestPolicySettingFailedUpdateStaysInState(t *testing.T) {
 				t.Errorf("after the corrected update the state is %v, want id %s and value medium", fixed, state.ID)
 			}
 		})
+	}
+}
+
+// The tests above run the resources they have a case for. This one reads the source of every create function of the
+// provider, so a resource added later, with a case or without, cannot bring the fault back by reading the new object
+// before it records the id (storeAkas, which returns its error) or by ending the create on a read (which taints the
+// object when it fails). A create uses storeAkasOfNewObject and readNewObject instead, after d.SetId.
+func TestCreateFunctionsDoNotFailOnAReadAfterTheWrite(t *testing.T) {
+	// leftAlone are the creates that read after the write on purpose, each with its reason.
+	leftAlone := map[string]string{
+		"resourceTurbotModCreate": "its install waits for the mod to build and, when that fails, tells the person how to import it (#315)",
+	}
+	files, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("reading the package: %s", err)
+	}
+	create := regexp.MustCompile(`^resourceTurbot\w+Create$`)
+	read := regexp.MustCompile(`^resourceTurbot\w+Read$`)
+	checked := 0
+	for _, file := range files {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), ".go") || strings.HasSuffix(file.Name(), "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file.Name(), nil, 0)
+		if err != nil {
+			t.Fatalf("parsing %s: %s", file.Name(), err)
+		}
+		for _, declaration := range parsed.Decls {
+			fn, ok := declaration.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !create.MatchString(fn.Name.Name) {
+				continue
+			}
+			checked++
+			if _, ok := leftAlone[fn.Name.Name]; ok {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if name, ok := n.Fun.(*ast.Ident); ok && name.Name == "storeAkas" {
+						t.Errorf("%s calls storeAkas, which fails the create when the read does: use storeAkasOfNewObject after d.SetId", fn.Name.Name)
+					}
+				case *ast.ReturnStmt:
+					for _, result := range n.Results {
+						if call, ok := result.(*ast.CallExpr); ok {
+							if name, ok := call.Fun.(*ast.Ident); ok && read.MatchString(name.Name) {
+								t.Errorf("%s ends on %s, which fails the create when the read does: use readNewObject", fn.Name.Name, name.Name)
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	if checked < 20 {
+		t.Errorf("found only %d create functions: the check no longer reads them", checked)
 	}
 }

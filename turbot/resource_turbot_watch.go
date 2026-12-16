@@ -81,7 +81,7 @@ func resourceTurbotWatchCreate(d *schema.ResourceData, meta interface{}) error {
 	// assign the id
 	d.SetId(watch.Turbot.Id)
 
-	return resourceTurbotWatchRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotWatchRead)
 }
 
 func resourceTurbotWatchUpdate(d *schema.ResourceData, meta interface{}) error {
