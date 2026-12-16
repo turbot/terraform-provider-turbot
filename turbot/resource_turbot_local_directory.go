@@ -25,7 +25,11 @@ func resourceTurbotLocalDirectory() *schema.Resource {
 		Delete: resourceTurbotLocalDirectoryDelete,
 		Exists: resourceTurbotLocalDirectoryExists,
 		// Guardrails has no field to update the profile id template of a directory with.
-		CustomizeDiff: refuseChangeInPlace("local directory", "profile_id_template"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("local directory", "profile_id_template"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("local directory", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotLocalDirectoryImport,
 		},

@@ -28,8 +28,8 @@ The following arguments are supported:
 
 - `title` - (Required) Short display name for the smart folder.
 - `akas` - (Optional) Unique identifier of the resource.
-- `description` - (Optional) Brief description of the purpose and details of the smart folder.
-- `filter` - (Optional) A query syntax to identify the resources onto which the smart folder will automatically get attached.
+- `description` - (Optional) Brief description of the purpose and details of the smart folder. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `filter` - (Optional) A query syntax to identify the resources onto which the smart folder will automatically get attached. Removing it clears it.
 - `parent` - (Optional) The `id` or `aka` of the level at which the smart folder will be created. Defaults to `tmod:@turbot/turbot#/`. Cannot be changed once the smart folder exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the smart folder deletes it. To use a new value, delete the smart folder and create a new one.
 
 ## Attributes Reference

@@ -226,14 +226,50 @@ var fakeComputedType = map[string]string{
 	"createTurbotDirectory": "turbot",
 }
 
-// fakeMergesTags are the updates that merge the tags they send into the stored ones, as Guardrails does for a directory.
-// A write that is not here replaces them.
+// fakeMergesTags are the updates that merge the tags they send into the stored ones, as Guardrails does for a directory,
+// a folder, a resource and a file: a tag sent as null is removed, and one left out stays. A write that is not here
+// replaces them, as the update of a smart folder and a policy pack does.
 var fakeMergesTags = map[string]bool{
 	"updateGoogleDirectory": true,
 	"updateLdapDirectory":   true,
 	"updateLocalDirectory":  true,
 	"updateSamlDirectory":   true,
 	"updateTurbotDirectory": true,
+	"updateResource":        true,
+	"putResource":           true,
+}
+
+// fakeKeepsWhenEmpty are the arguments an update ignores when it sends an empty value (null or ""): Guardrails keeps
+// what it holds, and the next read brings it back. They are the arguments the provider refuses to have removed, so that
+// the fake would show a removal that was sent anyway going nowhere. An argument that is not here is cleared by "" or null.
+var fakeKeepsWhenEmpty = map[string]map[string]bool{
+	"updateGoogleDirectory": {"description": true, "hostedDomain": true},
+	"updateLocalDirectory":  {"description": true},
+	"updateTurbotDirectory": {"description": true},
+	"updateSamlDirectory":   {"description": true, "issuer": true, "profileGroupsAttribute": true},
+	"updateLdapDirectory": {
+		"description": true, "tlsServerCertificate": true, "connectivityTestFilter": true, "disabledGroupFilter": true,
+		"disabledUserFilter": true, "groupMemberOfAttribute": true, "groupMembershipAttribute": true, "groupObjectFilter": true,
+		"groupSearchFilter": true, "userCanonicalNameAttribute": true, "userDisplayNameAttribute": true, "userEmailAttribute": true,
+		"userFamilyNameAttribute": true, "userGivenNameAttribute": true, "userMatchFilter": true, "userObjectFilter": true,
+		"userSearchFilter": true,
+	},
+	"updateSmartFolder": {"description": true},
+}
+
+// fakeKeepsWhenEmptyInData are the same for the data a resource of this type holds: a local directory user keeps its
+// names and picture when an update sends them empty.
+var fakeKeepsWhenEmptyInData = map[string]map[string]bool{
+	"tmod:@turbot/turbot-iam#/resource/types/localDirectoryUser": {"givenName": true, "middleName": true, "familyName": true, "picture": true},
+}
+
+// fakeIsEmpty is whether a value sent is null or an empty string.
+func fakeIsEmpty(value interface{}) bool {
+	if value == nil {
+		return true
+	}
+	s, ok := value.(string)
+	return ok && s == ""
 }
 
 // fakeStoredAs is the name Guardrails stores an input under when it differs from the input's own: the Google client
@@ -283,6 +319,9 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 		return obj
 	}
 	for key, value := range input {
+		if fakeKeepsWhenEmpty[call.Op][key] && fakeIsEmpty(value) {
+			continue
+		}
 		switch {
 		case key == "id" || fakeSecretInputs[key]:
 		case key == "type":
@@ -308,7 +347,7 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 			fakeMerge(custom, value)
 			meta["custom"] = custom
 		case key == "data":
-			fakeMerge(obj, value)
+			fakeMerge(obj, fakeWithoutEmpty(fakeTypeURI(obj), value))
 		default:
 			if stored, ok := fakeStoredAs[call.Op][key]; ok {
 				key = stored
@@ -317,6 +356,29 @@ func (f *fakeGuardrails) store(call fakeCall, id string) map[string]interface{} 
 		}
 	}
 	return obj
+}
+
+// fakeTypeURI is the type a stored object holds.
+func fakeTypeURI(obj map[string]interface{}) string {
+	t, _ := obj["type"].(map[string]interface{})
+	uri, _ := t["uri"].(string)
+	return uri
+}
+
+// fakeWithoutEmpty is the data of a write without the keys Guardrails ignores when they are empty for this type.
+func fakeWithoutEmpty(typeURI string, data interface{}) interface{} {
+	keep := fakeKeepsWhenEmptyInData[typeURI]
+	m, ok := data.(map[string]interface{})
+	if !ok || len(keep) == 0 {
+		return data
+	}
+	out := map[string]interface{}{}
+	for key, value := range m {
+		if !(keep[key] && fakeIsEmpty(value)) {
+			out[key] = value
+		}
+	}
+	return out
 }
 
 func (f *fakeGuardrails) newID() string {

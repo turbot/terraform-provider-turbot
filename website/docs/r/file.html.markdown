@@ -46,7 +46,7 @@ The following arguments are supported:
 - `description` - (Optional) Brief description of the purpose and details of the file.
 - `parent` - (Required) ID or `aka` of the parent resource.
 - `title` - (Required) Short descriptive name for the file. This appears as the file name in the Turbot Guardrails Console.
-- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this file.
+- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this file. An update adds and changes tags, and removes one that the configuration no longer has.
 - `akas` - (Optional) Unique identifier of the resource.
 
 ## Attributes Reference

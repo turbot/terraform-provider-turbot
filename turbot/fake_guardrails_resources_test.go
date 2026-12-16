@@ -32,6 +32,9 @@ func (f *fakeGuardrails) storeSpecial(call fakeCall, obj, meta, input map[string
 	case "createSmartFolder", "updateSmartFolder":
 		// A smart folder keeps its title in the turbot object and its filter as a list of one.
 		for key, value := range input {
+			if fakeKeepsWhenEmpty[call.Op][key] && fakeIsEmpty(value) {
+				continue
+			}
 			switch key {
 			case "id":
 			case "parent":
@@ -39,7 +42,12 @@ func (f *fakeGuardrails) storeSpecial(call fakeCall, obj, meta, input map[string
 			case "title", "tags", "akas":
 				meta[key] = value
 			case "filter":
-				obj["filters"] = []interface{}{value}
+				if value == nil {
+					// A null removes the filter.
+					delete(obj, "filters")
+				} else {
+					obj["filters"] = []interface{}{value}
+				}
 			default:
 				obj[key] = value
 			}

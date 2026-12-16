@@ -23,7 +23,11 @@ func resourceTurbotTurbotDirectory() *schema.Resource {
 		Delete: resourceTurbotTurbotDirectoryDelete,
 		Exists: resourceTurbotTurbotDirectoryExists,
 		// Guardrails has no field to update the profile id template or the server of a directory with.
-		CustomizeDiff: refuseChangeInPlace("Turbot directory", "profile_id_template", "server"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("Turbot directory", "profile_id_template", "server"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("Turbot directory", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotTurbotDirectoryImport,
 		},

@@ -35,8 +35,8 @@ The following arguments are supported:
 - `profile_id_template` - (Required) A template to generate profile id for users authenticated through a google directory. For example, email id of the user. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
 - `client_id` - (Required) Client ID provided by Google.
 - `client_secret` - (Required) Client Secret provided by Google.
-- `description` - (Optional) Brief description of the purpose and details of the directory.
-- `hosted_name` - (Optional) Domain name of the organization.
+- `description` - (Optional) Brief description of the purpose and details of the directory. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `hosted_name` - (Optional) Domain name of the organization. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
 - `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this directory. An update adds and changes tags, and removes one that the configuration no longer has.
 - `pgp_key` - (Optional) A base-64 encoded PGP public key, applies on resource creation. If specified, the resource is encrypted in the state file with the key specified.
 

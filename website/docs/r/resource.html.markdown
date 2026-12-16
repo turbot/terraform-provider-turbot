@@ -77,7 +77,7 @@ The following arguments are supported:
 - `full_data` - (Optional) JSON representation of all resource properties to be set on the resource. The data must be valid for the resource type schema. NOTE: If additional properties are set on the resource by other means, they are removed.
 - `full_metadata` - (Optional) JSON representation of all resource metadata properties to be set on the resource. NOTE: If additional metadata properties are set on the resource by other means, they are removed.
 - `akas` - (Optional) Unique identifier of the resource.
-- `tags` - (Optional) User defined label for grouping resources.
+- `tags` - (Optional) User defined label for grouping resources. An update adds and changes tags, and removes one that the configuration no longer has.
 
 **NOTE**: Only one of the `data` and `full_data` must be specified. Likewise, only one of `metadata` and `full_metadata` must be set.
 

@@ -17,6 +17,8 @@ func resourceTurbotLocalDirectoryUser() *schema.Resource {
 		Update: resourceTurbotLocalDirectoryUserUpdate,
 		Delete: resourceTurbotLocalDirectoryUserDelete,
 		Exists: resourceTurbotLocalDirectoryUserExists,
+		// Guardrails ignores an empty value for these.
+		CustomizeDiff: refuseRemoval("local directory user", "given_name", "middle_name", "family_name", "picture"),
 		Importer: &schema.ResourceImporter{ //need to understand
 			State: resourceTurbotLocalDirectoryUserImport,
 		},
@@ -126,6 +128,8 @@ func resourceTurbotLocalDirectoryUserUpdate(d *schema.ResourceData, meta interfa
 	input := mapFromResourceData(d, localDirectoryUserInputProperties)
 	input["data"] = mapFromResourceData(d, localDirectoryUserDataProperties)
 	input["id"] = d.Id()
+	// Guardrails merges tags, so a tag that was dropped goes as null.
+	setMergedTags(d, input)
 
 	// do update
 	localDirectoryUser, err := client.UpdateLocalDirectoryUserResource(input)

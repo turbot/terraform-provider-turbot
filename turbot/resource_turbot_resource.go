@@ -192,6 +192,8 @@ func resourceTurbotResourceUpdate(d *schema.ResourceData, meta interface{}) erro
 	if err != nil {
 		return err
 	}
+	// Guardrails merges tags, so a tag that was dropped goes as null.
+	setMergedTags(d, input)
 	// Identify data property (data/full_data)
 	var dataProperty string
 	var ok bool

@@ -98,6 +98,10 @@ func resourceTurbotFolderUpdate(d *schema.ResourceData, meta interface{}) error 
 	input := mapFromResourceData(d, folderInputProperties)
 	input["data"] = mapFromResourceData(d, folderDataProperties)
 	input["id"] = d.Id()
+	// Guardrails merges tags, so a tag that was dropped goes as null. It keeps the akas an update leaves out, so
+	// removing them all sends an empty list.
+	setMergedTags(d, input)
+	clearedList(d, input, "akas")
 
 	folder, err := client.UpdateFolder(input)
 	if err != nil {

@@ -68,3 +68,95 @@ func setMergedTags(d *schema.ResourceData, input map[string]interface{}) {
 		input["tags"] = tags
 	}
 }
+
+// What an update does with an argument that was removed from the configuration. Guardrails keeps what an update leaves
+// out, and mapFromResourceData leaves out every argument that holds no value, so a removal reached nobody: Terraform
+// reported it applied, Guardrails kept the old value, and the next plan showed the same change. A removal is either
+// sent as the empty value Guardrails takes (clearedStrings, clearedFilter, clearedList, clearedTags, setMergedTags) or,
+// where Guardrails ignores or rejects an empty value, refused at plan time (refuseRemoval).
+
+// customizeDiffs runs each CustomizeDiff in turn and stops at the first error.
+func customizeDiffs(funcs ...schema.CustomizeDiffFunc) schema.CustomizeDiffFunc {
+	return func(d *schema.ResourceDiff, meta interface{}) error {
+		for _, fn := range funcs {
+			if err := fn(d, meta); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// refuseRemoval is a CustomizeDiff that stops a plan which removes one of these arguments from an existing resource.
+// Guardrails ignores an empty value for them (or rejects it), so an apply would report success, change nothing and
+// plan the same removal again. Setting another value is not refused: that is sent. A new resource has nothing to
+// remove, and an argument whose value is not yet known cannot be judged: the next plan, which knows it, does.
+func refuseRemoval(noun string, args ...string) schema.CustomizeDiffFunc {
+	return func(d *schema.ResourceDiff, meta interface{}) error {
+		if d.Id() == "" {
+			return nil
+		}
+		for _, arg := range args {
+			if !d.NewValueKnown(arg) {
+				continue
+			}
+			oldValue, newValue := d.GetChange(arg)
+			oldString, _ := oldValue.(string)
+			newString, _ := newValue.(string)
+			if oldString != "" && newString == "" {
+				return fmt.Errorf("%s cannot be removed once it is set on a %s: Guardrails ignores an empty value, so the %s would "+
+					"keep %q and every plan would show the same change. Set a new value instead of removing it, or delete the %s "+
+					"and create it again without %s", arg, noun, noun, oldString, noun, arg)
+			}
+		}
+		return nil
+	}
+}
+
+// clearedStrings puts "" in an input for each of these string arguments that the configuration no longer sets.
+// Guardrails takes an empty string for them and clears the value.
+func clearedStrings(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		if removed(d, arg) {
+			input[strcase.ToLowerCamel(arg)] = ""
+		}
+	}
+}
+
+// clearedFilter puts null in an input for the filter of a smart folder that the configuration no longer sets.
+func clearedFilter(d *schema.ResourceData, input map[string]interface{}) {
+	if removed(d, "filter") {
+		input["filter"] = nil
+	}
+}
+
+// clearedList puts an empty list in an input for each of these list arguments that the configuration emptied or removed.
+func clearedList(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		oldValue, newValue := d.GetChange(arg)
+		oldList, _ := oldValue.([]interface{})
+		newList, _ := newValue.([]interface{})
+		if len(oldList) > 0 && len(newList) == 0 {
+			input[strcase.ToLowerCamel(arg)] = []interface{}{}
+		}
+	}
+}
+
+// clearedTags puts an empty map in an input when every tag was removed. An update of a policy pack replaces the tags
+// it holds with the ones it sends, and a map with no keys is not sent by mapFromResourceData.
+func clearedTags(d *schema.ResourceData, input map[string]interface{}) {
+	oldValue, newValue := d.GetChange("tags")
+	oldTags, _ := oldValue.(map[string]interface{})
+	newTags, _ := newValue.(map[string]interface{})
+	if len(oldTags) > 0 && len(newTags) == 0 {
+		input["tags"] = map[string]interface{}{}
+	}
+}
+
+// removed is whether a string argument held a value and the configuration no longer sets one.
+func removed(d *schema.ResourceData, arg string) bool {
+	oldValue, newValue := d.GetChange(arg)
+	oldString, _ := oldValue.(string)
+	newString, _ := newValue.(string)
+	return oldString != "" && newString == ""
+}

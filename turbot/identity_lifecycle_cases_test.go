@@ -108,7 +108,8 @@ func identityLifecycleCases() []lifecycleCase {
 				"parent": lifecycleParentID, "title": "dir2", "description": "d2", "tags": map[string]interface{}{"team": nil, "env": "prod"},
 			},
 			// Guardrails has no field to update the profile id template with.
-			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}"},
+			refused:     map[string]interface{}{"profile_id_template": "{{profile.username}}"},
+			unremovable: []string{"description"},
 		},
 		{
 			resource: "turbot_google_directory",
@@ -132,10 +133,11 @@ func identityLifecycleCases() []lifecycleCase {
 				"description": "d2", "hostedDomain": "example.org", "tags": map[string]interface{}{"team": nil, "env": "prod"},
 			},
 			// Guardrails has no field to update the profile id template with.
-			refused: map[string]interface{}{"profile_id_template": "profileusername"},
-			replace: map[string]interface{}{"pgp_key": "keybase:someone"},
-			secrets: map[string]string{"client_secret": "google-secret-value"},
-			notRead: []string{"client_secret"},
+			refused:     map[string]interface{}{"profile_id_template": "profileusername"},
+			unremovable: []string{"description", "hosted_name"},
+			replace:     map[string]interface{}{"pgp_key": "keybase:someone"},
+			secrets:     map[string]string{"client_secret": "google-secret-value"},
+			notRead:     []string{"client_secret"},
 			skip: map[string]string{
 				"pool_id":             "deprecated: never sent",
 				"group_id_template":   "deprecated: never sent",
@@ -194,6 +196,13 @@ func identityLifecycleCases() []lifecycleCase {
 			refused: map[string]interface{}{
 				"parent": lifecycleOtherParentAka, "profile_id_template": "{{profile.username}}", "group_profile_id_template": "{{group.name}}",
 			},
+			removals: []lifecycleRemoval{{arg: "group_sync_filter", sent: "groupSyncFilter", want: ""}},
+			unremovable: []string{
+				"description", "tls_server_certificate", "connectivity_test_filter", "disabled_group_filter", "disabled_user_filter",
+				"group_member_of_attribute", "group_membership_attribute", "group_object_filter", "group_search_filter",
+				"user_canonical_name_attribute", "user_display_name_attribute", "user_email_attribute", "user_family_name_attribute",
+				"user_given_name_attribute", "user_match_filter", "user_object_filter", "user_search_filter",
+			},
 			secrets: map[string]string{"password": "ldap-password-value"},
 			notRead: []string{"password"},
 		},
@@ -233,8 +242,10 @@ func identityLifecycleCases() []lifecycleCase {
 				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "tags": moreTags,
 			},
 			// Guardrails has no field to update the profile id template with.
-			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}"},
-			secrets: map[string]string{"signature_private_key": "saml-key-value"},
+			refused:     map[string]interface{}{"profile_id_template": "{{profile.username}}"},
+			removals:    []lifecycleRemoval{{arg: "group_filter", sent: "groupFilter", want: ""}},
+			unremovable: []string{"description", "issuer", "profile_groups_attribute"},
+			secrets:     map[string]string{"signature_private_key": "saml-key-value"},
 			// issuer is sent and stored, but a read does not set it. pool_id is set in the configuration and never sent.
 			notRead: []string{"signature_private_key", "issuer", "pool_id"},
 			skip: map[string]string{
@@ -259,7 +270,8 @@ func identityLifecycleCases() []lifecycleCase {
 				"parent": lifecycleParentID, "title": "turbot 2", "description": "d2", "status": "ACTIVE", "tags": map[string]interface{}{"team": nil, "env": "prod"},
 			},
 			// Guardrails has no field to update the profile id template or the server with.
-			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}", "server": "https://turbot2.example.com"},
+			refused:     map[string]interface{}{"profile_id_template": "{{profile.username}}", "server": "https://turbot2.example.com"},
+			unremovable: []string{"description"},
 		},
 		{
 			resource: "turbot_local_directory_user",
@@ -287,6 +299,7 @@ func identityLifecycleCases() []lifecycleCase {
 					"middleName": "N", "familyName": "Daguere", "picture": "https://example.com/k2.png",
 				},
 			},
+			unremovable: []string{"given_name", "middle_name", "family_name", "picture"},
 		},
 		{
 			resource: "turbot_grant",
