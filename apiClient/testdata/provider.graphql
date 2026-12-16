@@ -1,0 +1,882 @@
+input ActivateGrantInput {
+  grant: ID!
+  resource: ID!
+  note: String
+  validFromTimestamp: String
+  validToTimestamp: String
+}
+
+type ActiveGrant {
+  turbot: TurbotActiveGrantMetadata
+}
+
+input AttachSmartFolderInput {
+  resource: ID!
+  smartFolders: [ID!]!
+}
+
+type Control {
+  details: Scalar
+  mute: Scalar
+  reason: String
+  state: String
+  turbot: TurbotControlMetadata!
+  type: ControlType
+}
+
+type ControlType {
+  uri: String!
+}
+
+input CreateGoogleDirectoryInput {
+  parent: ID!
+  status: DirectoryStatus!
+  title: String!
+  description: String
+  hostedDomain: String
+  clientId: ID!
+  clientSecret: String!
+  profileIdTemplate: String!
+  tags: Scalar
+}
+
+input CreateGrantInput {
+  type: ID!
+  level: ID!
+  resource: ID!
+  identity: ID
+  note: String
+  validFromTimestamp: String
+  validToTimestamp: String
+}
+
+input CreateGroupProfileInput {
+  directory: ID!
+  status: ProfileStatus!
+  groupProfileId: String!
+  title: String!
+}
+
+input CreateGuardrailInput {
+  accountFilter: String
+  accountFilterId: ID
+  resourceFilter: String
+  resourceFilterId: ID
+  resourceTypes: [String!]
+  type: String!
+  title: String
+  description: String
+  akas: [String!]
+  tags: JSON
+  mode: GuardrailModeInput!
+  action: GuardrailActionInput
+  gracePeriod: String
+  severity: GuardrailSeverity
+  notificationPlanId: ID
+  settings: [GuardrailSettingInput!]
+}
+
+input CreateLdapDirectoryInput {
+  parent: ID!
+  status: DirectoryStatus!
+  title: String!
+  description: String
+  profileIdTemplate: String!
+  groupProfileIdTemplate: String
+  url: String!
+  distinguishedName: String!
+  password: String!
+  base: String!
+  userObjectFilter: String
+  disabledUserFilter: String
+  userMatchFilter: String
+  userSearchFilter: String
+  userSearchAttributes: [String!]
+  groupObjectFilter: String
+  groupSearchFilter: String
+  groupSyncFilter: String
+  userCanonicalNameAttribute: String
+  userEmailAttribute: String
+  userDisplayNameAttribute: String
+  userGivenNameAttribute: String
+  userFamilyNameAttribute: String
+  groupCanonicalNameAttribute: String
+  tlsEnabled: Boolean!
+  tlsServerCertificate: String
+  groupMemberOfAttribute: String
+  groupMembershipAttribute: String
+  connectivityTestFilter: String
+  rejectUnauthorized: Boolean!
+  disabledGroupFilter: String
+  tags: Scalar
+}
+
+input CreateLocalDirectoryInput {
+  parent: ID!
+  status: DirectoryStatus!
+  title: String!
+  description: String
+  profileIdTemplate: String!
+  tags: Scalar
+}
+
+input CreateNotificationPlanInput {
+  kind: String!
+  title: String!
+  description: String
+  rules: JSON!
+  reminders: JSON
+  akas: [String!]
+  tags: JSON
+}
+
+input CreateNotificationTemplateInput {
+  title: String!
+  description: String
+  kind: String!
+  sender: String!
+  subject: String
+  body: String!
+}
+
+input CreatePolicySettingInput {
+  type: ID!
+  resource: ID!
+  value: JSON
+  valueSource: String
+  templateInput: Scalar
+  template: String
+  precedence: PolicySettingPrecedence
+  note: String
+  validFromTimestamp: String
+  validToTimestamp: String
+  force: Boolean
+}
+
+input CreateResourceInput {
+  type: ID!
+  data: Scalar!
+  parent: ID
+  metadata: Scalar
+  tags: Scalar
+  akas: [String!]
+}
+
+input CreateSamlDirectoryInput {
+  parent: ID!
+  status: DirectoryStatus!
+  title: String!
+  description: String
+  entryPoint: String!
+  issuer: String
+  certificate: String!
+  profileIdTemplate: String!
+  nameIdFormat: SamlNameIdFormat
+  signRequests: Boolean
+  signaturePrivateKey: String
+  signatureAlgorithm: SamlSignedRequestAlgorithm
+  allowIdpInitiatedSso: Boolean
+  allowGroupSyncing: Boolean
+  profileGroupsAttribute: String
+  groupFilter: String
+  tags: Scalar
+}
+
+input CreateSmartFolderInput {
+  parent: ID!
+  title: String!
+  description: String
+  filter: String
+  akas: [String!]
+  tags: JSON
+}
+
+input CreateTurbotDirectoryInput {
+  parent: ID!
+  status: DirectoryStatus!
+  title: String!
+  description: String
+  profileIdTemplate: String!
+  server: String!
+  tags: Scalar
+}
+
+input CreateTypedFilterInput {
+  title: String!
+  filter: String!
+  type: TypedFilterType!
+  description: String
+  akas: [String!]
+  tags: JSON
+}
+
+input CreateWatchInput {
+  resource: ID!
+  action: ID
+  identity: ID
+  favorite: ID
+  filters: [String!]
+}
+
+input DeactivateGrantInput {
+  activation: ID!
+}
+
+input DeleteGrantInput {
+  id: ID!
+}
+
+input DeleteGroupProfileInput {
+  id: ID!
+}
+
+input DeleteGuardrailInput {
+  id: ID!
+}
+
+input DeleteNotificationPlanInput {
+  id: ID!
+}
+
+input DeleteNotificationTemplateInput {
+  id: ID!
+}
+
+input DeletePolicySettingInput {
+  id: ID!
+  force: Boolean
+}
+
+input DeleteResourceInput {
+  id: ID!
+}
+
+input DeleteSmartFolderInput {
+  id: ID!
+}
+
+input DeleteTypedFilterInput {
+  id: ID!
+}
+
+input DeleteWatchInput {
+  id: ID!
+}
+
+input DetachSmartFolderInput {
+  resource: ID!
+  smartFolders: [ID!]!
+}
+
+enum DirectoryStatus {
+  NEW
+  ACTIVE
+  INACTIVE
+}
+
+type FeatureFlag {
+  enabled: Boolean!
+}
+
+enum GetItemNotFoundMode {
+  ERROR
+  RETURN_NULL
+}
+
+input GetItemOptions {
+  notFound: GetItemNotFoundMode
+}
+
+type Grant {
+  permissionLevelId: ID
+  permissionTypeId: ID
+  turbot: TurbotGrantMetadata
+}
+
+type Guardrail {
+  accountFilter: String
+  accountFilterId: ID
+  data: Scalar
+  description: String
+  gracePeriod: String
+  resourceFilter: String
+  resourceFilterId: ID
+  settings: PolicySettings
+  severity: GuardrailSeverity
+  title: String
+  turbot: TurbotResourceMetadata!
+  type: GuardrailType
+}
+
+input GuardrailActionInput {
+  value: JSON
+  valueSource: String
+  templateInput: Scalar
+  template: String
+}
+
+input GuardrailModeInput {
+  value: JSON
+  valueSource: String
+  templateInput: Scalar
+  template: String
+}
+
+enum GuardrailSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+input GuardrailSettingInput {
+  type: ID!
+  value: JSON
+  valueSource: String
+  templateInput: Scalar
+  template: String
+}
+
+type GuardrailType {
+  policyTypes: PolicyTypes
+  uri: String!
+}
+
+input InstallModInput {
+  parent: ID!
+  org: String!
+  mod: String!
+  version: String!
+}
+
+scalar JSON
+
+type ListPaging {
+  next: String
+}
+
+input MakeNotificationPlanDefaultInput {
+  id: ID!
+}
+
+input MakeNotificationTemplateDefaultInput {
+  id: ID!
+}
+
+type Mod {
+  build: String
+  turbot: TurbotResourceMetadata!
+}
+
+type ModUninstallResult {
+  success: Boolean
+}
+
+type ModVersion {
+  status: ModVersionStatus!
+  version: String
+}
+
+type ModVersionList {
+  items: [ModVersion]
+}
+
+enum ModVersionStatus {
+  UPLOADING
+  PUBLISHING
+  AVAILABLE
+  RECOMMENDED
+  UNAVAILABLE
+  DELETED
+}
+
+type Mutation {
+  activateGrant(input: ActivateGrantInput!): ActiveGrant
+  attachSmartFolders(input: AttachSmartFolderInput!): SmartFolder
+  createGoogleDirectory(input: CreateGoogleDirectoryInput!): Resource!
+  createGrant(input: CreateGrantInput!): Grant
+  createGroupProfile(input: CreateGroupProfileInput!): Resource!
+  createGuardrail(input: CreateGuardrailInput!): Guardrail
+  createLdapDirectory(input: CreateLdapDirectoryInput!): Resource!
+  createLocalDirectory(input: CreateLocalDirectoryInput!): Resource!
+  createNotificationPlan(input: CreateNotificationPlanInput!): NotificationPlan
+  createNotificationTemplate(input: CreateNotificationTemplateInput!): NotificationTemplate
+  createPolicySetting(input: CreatePolicySettingInput!): PolicySetting
+  createResource(input: CreateResourceInput!): Resource
+  createSamlDirectory(input: CreateSamlDirectoryInput!): Resource!
+  createSmartFolder(input: CreateSmartFolderInput!): SmartFolder
+  createTurbotDirectory(input: CreateTurbotDirectoryInput!): Resource!
+  createTypedFilter(input: CreateTypedFilterInput!): TypedFilter
+  createWatch(input: CreateWatchInput!): Watch
+  deactivateGrant(input: DeactivateGrantInput!): ActiveGrant
+  deleteGrant(input: DeleteGrantInput!): Grant
+  deleteGroupProfile(input: DeleteGroupProfileInput!): Resource!
+  deleteGuardrail(input: DeleteGuardrailInput!): Guardrail
+  deleteNotificationPlan(input: DeleteNotificationPlanInput!): NotificationPlan
+  deleteNotificationTemplate(input: DeleteNotificationTemplateInput!): NotificationTemplate
+  deletePolicySetting(input: DeletePolicySettingInput!): PolicySetting
+  deleteResource(input: DeleteResourceInput!): Resource
+  deleteSmartFolder(input: DeleteSmartFolderInput!): Resource
+  deleteTypedFilter(input: DeleteTypedFilterInput!): TypedFilter
+  deleteWatch(input: DeleteWatchInput!): Watch
+  detachSmartFolders(input: DetachSmartFolderInput!): SmartFolder
+  installMod(input: InstallModInput!): Mod
+  makeNotificationPlanDefault(input: MakeNotificationPlanDefaultInput!): NotificationPlan!
+  makeNotificationTemplateDefault(input: MakeNotificationTemplateDefaultInput!): NotificationTemplate!
+  muteControl(input: MuteControlInput!): Control
+  putResource(input: PutResourceInput!): Resource
+  uninstallMod(input: UninstallModInput!): ModUninstallResult
+  unmuteControl(input: UnmuteControlInput!): Control
+  updateGoogleDirectory(input: UpdateGoogleDirectoryInput!): Resource!
+  updateGroupProfile(input: UpdateGroupProfileInput!): Resource!
+  updateGuardrail(input: UpdateGuardrailInput!): Guardrail
+  updateLdapDirectory(input: UpdateLdapDirectoryInput!): Resource!
+  updateLocalDirectory(input: UpdateLocalDirectoryInput!): Resource!
+  updateNotificationPlan(input: UpdateNotificationPlanInput!): NotificationPlan
+  updateNotificationTemplate(input: UpdateNotificationTemplateInput!): NotificationTemplate
+  updatePolicySetting(input: UpdatePolicySettingInput!): PolicySetting
+  updateResource(input: UpdateResourceInput!): Resource
+  updateSamlDirectory(input: UpdateSamlDirectoryInput!): Resource!
+  updateSmartFolder(input: UpdateSmartFolderInput!): SmartFolder
+  updateTurbotDirectory(input: UpdateTurbotDirectoryInput!): Resource!
+  updateTypedFilter(input: UpdateTypedFilterInput!): TypedFilter
+  updateWatch(input: UpdateWatchInput!): Watch
+}
+
+input MuteControlInput {
+  id: ID
+  resource: ID
+  controlType: ID
+  note: String
+  toTimestamp: String
+  untilStates: [String]
+}
+
+type NotificationPlan {
+  akas: [String!]!
+  builtIn: Boolean!
+  description: String
+  id: ID!
+  isDefault: Boolean!
+  kind: String!
+  reminders: JSON
+  rules: JSON!
+  title: String!
+}
+
+type NotificationPlans {
+  items: [NotificationPlan!]!
+  paging: ListPaging
+}
+
+type NotificationTemplate {
+  akas: [String!]!
+  body: String
+  description: String
+  id: ID!
+  isDefault: Boolean!
+  kind: String!
+  sender: String!
+  shipped: Boolean!
+  subject: String
+  title: String!
+}
+
+type NotificationTemplates {
+  items: [NotificationTemplate!]!
+  paging: ListPaging
+}
+
+type PolicyPack {
+  turbot: TurbotResourceMetadata!
+}
+
+type PolicySetting {
+  default: Boolean
+  input: String
+  isCalculated: Boolean
+  note: String
+  precedence: PolicySettingPrecedence!
+  secretValue: Scalar
+  secretValueSource: String
+  template: String
+  templateInput: Scalar
+  turbot: TurbotPolicySettingMetadata!
+  type: PolicyType
+  validFromTimestamp: String
+  validToTimestamp: String
+  value: JSON
+  valueSource: Scalar
+}
+
+type PolicySettingList {
+  items: [PolicySetting]
+}
+
+enum PolicySettingPrecedence {
+  REQUIRED
+  RECOMMENDED
+}
+
+type PolicySettings {
+  items: [PolicySetting]
+}
+
+type PolicyType {
+  defaultTemplate: String
+  defaultTemplateInput: Scalar
+  modUri: String!
+  schema: Scalar
+  secret: Boolean
+  secretLevel: SecretLevel
+  turbot: TurbotPolicyTypeMetadata!
+  uri: String!
+}
+
+type PolicyTypes {
+  items: [PolicyType]
+}
+
+type PolicyValue {
+  details: Scalar
+  precedence: String
+  reason: String
+  secretValue: Scalar
+  setting: PolicySetting
+  state: String
+  turbot: TurbotPolicyValueMetadata!
+}
+
+enum ProfileStatus {
+  ACTIVE
+  INACTIVE
+}
+
+input PutResourceInput {
+  id: ID!
+  data: Scalar
+  metadata: Scalar
+  tags: Scalar
+  akas: [String!]
+}
+
+type Query {
+  activeGrant(id: ID!): ActiveGrant
+  # resourceId and uri are not in the cut Guardrails schema this file began as. The turbot_control data source sends
+  # control(uri:, resourceId:) to read a control by its type and resource, and its acceptance test reads one that way.
+  control(id: ID, resourceId: ID, uri: String): Control
+  featureFlag(flagId: String!): FeatureFlag
+  grant(id: ID!): Grant
+  guardrail(id: ID!, options: GetItemOptions): Guardrail
+  guardrailType(id: ID!, options: GetItemOptions): GuardrailType
+  modVersionList(modName: String, orgName: String): ModVersionList
+  notificationPlan(id: ID!, options: GetItemOptions): NotificationPlan
+  notificationPlans(paging: String): NotificationPlans!
+  notificationTemplate(id: ID!, options: GetItemOptions): NotificationTemplate
+  notificationTemplates(paging: String): NotificationTemplates!
+  policyPack(id: ID!): PolicyPack
+  policySetting(id: ID): PolicySetting
+  policySettingList(filter: [String!]): PolicySettingList
+  policyTypes(filter: [String!]): PolicyTypes
+  policyValue(uri: String, resourceId: ID): PolicyValue
+  resource(id: ID!, options: GetItemOptions): Resource
+  resourceList(filter: [String!]): ResourceList
+  typedFilter(id: ID!, options: GetItemOptions): TypedFilter
+  watch(id: ID!): Watch
+}
+
+type Resource {
+  attachedSmartFolders: Resources
+  data: Scalar
+  get(path: String): Scalar
+  turbot: TurbotResourceMetadata!
+  type: ResourceType
+}
+
+type ResourceList {
+  items: [Resource]
+}
+
+type ResourceType {
+  uri: String!
+}
+
+type Resources {
+  items: [Resource]
+  paging: ListPaging
+}
+
+enum SamlNameIdFormat {
+  UNSPECIFIED
+  EMAIL
+}
+
+enum SamlSignedRequestAlgorithm {
+  SHA1
+  SHA256
+  SHA512
+}
+
+scalar Scalar
+
+enum SecretLevel {
+  SECRET
+  CONFIDENTIAL
+  NONE
+}
+
+type SmartFolder {
+  turbot: TurbotResourceMetadata!
+}
+
+type TurbotActiveGrantMetadata {
+  grantId: ID
+  id: ID!
+  resourceId: ID
+}
+
+type TurbotControlMetadata {
+  id: ID!
+  resourceId: ID!
+}
+
+type TurbotGrantMetadata {
+  id: ID!
+  profileId: ID
+  resourceId: ID
+}
+
+type TurbotPolicySettingMetadata {
+  id: ID
+  resourceId: ID!
+}
+
+type TurbotPolicyTypeMetadata {
+  id: ID!
+}
+
+type TurbotPolicyValueMetadata {
+  id: ID
+}
+
+type TurbotResourceMetadata {
+  akas: [String!]
+  id: ID!
+  parentId: ID
+  resourceTypeId: ID!
+  tags: Scalar
+  title: String
+}
+
+type TurbotWatchMetadata {
+  favoriteId: ID
+  id: ID!
+  resourceId: ID
+}
+
+type TypedFilter {
+  description: String
+  filter: String
+  title: String
+  turbot: TurbotResourceMetadata!
+  type: TypedFilterType
+}
+
+enum TypedFilterType {
+  Account
+  Resource
+}
+
+input UninstallModInput {
+  id: ID!
+  force: Boolean
+}
+
+input UnmuteControlInput {
+  id: ID
+  resource: ID
+  controlType: ID
+}
+
+input UpdateGoogleDirectoryInput {
+  id: ID!
+  parent: ID
+  status: DirectoryStatus
+  title: String
+  description: String
+  hostedDomain: String
+  clientId: ID
+  clientSecret: String
+  tags: Scalar
+}
+
+input UpdateGroupProfileInput {
+  id: ID!
+  status: ProfileStatus
+  title: String
+}
+
+input UpdateGuardrailInput {
+  id: ID!
+  title: String
+  description: String
+  akas: [String!]
+  tags: JSON
+  action: GuardrailActionInput
+  gracePeriod: String
+  severity: GuardrailSeverity
+  notificationPlanId: ID
+  mode: GuardrailModeInput
+  settings: [GuardrailSettingInput!]
+  accountFilter: String
+  accountFilterId: ID
+  resourceFilter: String
+  resourceFilterId: ID
+  resourceTypes: [String!]
+}
+
+input UpdateLdapDirectoryInput {
+  id: ID!
+  status: DirectoryStatus
+  title: String
+  description: String
+  url: String
+  distinguishedName: String
+  password: String
+  base: String
+  userObjectFilter: String
+  disabledUserFilter: String
+  userMatchFilter: String
+  userSearchFilter: String
+  userSearchAttributes: [String!]
+  groupObjectFilter: String
+  groupSearchFilter: String
+  groupSyncFilter: String
+  userCanonicalNameAttribute: String
+  userEmailAttribute: String
+  userDisplayNameAttribute: String
+  userGivenNameAttribute: String
+  userFamilyNameAttribute: String
+  groupCanonicalNameAttribute: String
+  tlsEnabled: Boolean
+  tlsServerCertificate: String
+  groupMemberOfAttribute: String
+  groupMembershipAttribute: String
+  connectivityTestFilter: String
+  rejectUnauthorized: Boolean
+  disabledGroupFilter: String
+  tags: Scalar
+}
+
+input UpdateLocalDirectoryInput {
+  id: ID!
+  parent: ID
+  status: DirectoryStatus
+  title: String
+  description: String
+  tags: Scalar
+}
+
+input UpdateNotificationPlanInput {
+  id: ID!
+  title: String
+  description: String
+  rules: JSON
+  reminders: JSON
+  versionId: ID
+}
+
+input UpdateNotificationTemplateInput {
+  id: ID!
+  title: String
+  description: String
+  kind: String
+  sender: String
+  subject: String
+  body: String
+}
+
+input UpdatePolicySettingInput {
+  id: ID!
+  value: JSON
+  valueSource: String
+  templateInput: Scalar
+  template: String
+  precedence: PolicySettingPrecedence
+  note: String
+  validFromTimestamp: String
+  validToTimestamp: String
+  force: Boolean
+}
+
+input UpdateResourceInput {
+  id: ID!
+  parent: ID
+  data: Scalar
+  metadata: Scalar
+  tags: Scalar
+  akas: [String!]
+}
+
+input UpdateSamlDirectoryInput {
+  id: ID!
+  parent: ID
+  status: DirectoryStatus
+  title: String
+  description: String
+  entryPoint: String
+  issuer: String
+  certificate: String
+  nameIdFormat: SamlNameIdFormat
+  signRequests: Boolean
+  signaturePrivateKey: String
+  signatureAlgorithm: SamlSignedRequestAlgorithm
+  allowIdpInitiatedSso: Boolean
+  allowGroupSyncing: Boolean
+  profileGroupsAttribute: String
+  groupFilter: String
+  tags: Scalar
+}
+
+input UpdateSmartFolderInput {
+  id: ID!
+  title: String
+  description: String
+  filter: String
+  akas: [String!]
+  tags: JSON
+}
+
+input UpdateTurbotDirectoryInput {
+  id: ID!
+  parent: ID
+  status: DirectoryStatus
+  title: String
+  description: String
+  tags: Scalar
+}
+
+input UpdateTypedFilterInput {
+  id: ID!
+  title: String
+  description: String
+  filter: String
+  akas: [String!]
+  tags: JSON
+}
+
+input UpdateWatchInput {
+  id: ID!
+  action: ID
+  identity: ID
+  favorite: ID
+  filters: [String!]
+}
+
+type Watch {
+  description: String
+  filters: [String!]
+  handler: Scalar
+  turbot: TurbotWatchMetadata
+}

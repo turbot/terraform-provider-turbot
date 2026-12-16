@@ -690,3 +690,34 @@ type FeatureFlagResponse struct {
 		Enabled bool
 	}
 }
+
+type ExemptionResponse struct {
+	Exemption *Exemption
+}
+
+// Exemption is an exemption as the API holds it. Effect reads back in lower case with spaces
+// (`enforce if new`), Expires as a UTC timestamp, and Data holds `notificationPlanId`, the plan
+// the exemption was given, where the server has plans. GuardrailIds is every guardrail it names,
+// from every page.
+type Exemption struct {
+	Turbot           TurbotResourceMetadata
+	Title            string
+	Description      string
+	ResourceFilter   string
+	ResourceFilterId string
+	Effect           string
+	Reason           string
+	Expires          string
+	Data             map[string]interface{}
+	Guardrails       struct {
+		Paging struct {
+			Next string
+		}
+		Items []struct {
+			Turbot struct {
+				Id string
+			}
+		}
+	}
+	GuardrailIds []string `json:"-"`
+}

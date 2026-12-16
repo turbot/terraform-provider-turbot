@@ -77,6 +77,12 @@ func lifecycleTestsOutsideTheTable() map[string]lifecycleTests {
 		imported: "TestNotificationTemplateImport", deletedOutside: "TestNotificationTemplateReadGoneRemovesItFromState",
 		errors: "TestNotificationTemplateDeleteOfAShippedTemplateIsRefusedInTheServersWords",
 	}
+	byName["turbot_exemption"] = lifecycleTests{
+		create: "TestExemptionLifecycle", read: "TestExemptionLifecycle", update: "TestExemptionLifecycle",
+		delete: "TestExemptionLifecycle", imported: "TestExemptionImport",
+		deletedOutside: "TestExemptionReadGoneRemovesItFromState",
+		errors:         "TestExemptionDeleteRefusedSaysSoInTheServersWords",
+	}
 	return byName
 }
 

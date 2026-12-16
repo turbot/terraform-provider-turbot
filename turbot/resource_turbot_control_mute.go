@@ -164,7 +164,7 @@ func resourceTurbotControlMuteRead(d *schema.ResourceData, meta interface{}) err
 		controlId = d.Id()
 	}
 
-	control, err := client.ReadControl(controlId)
+	control, err := client.ReadControl(apiClient.ControlIdArgument(controlId))
 	if err != nil {
 		if errors.NotFoundError(err) {
 			// control was not found - clear id, so the next plan mutes it again

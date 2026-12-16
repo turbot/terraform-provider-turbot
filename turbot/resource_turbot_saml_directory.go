@@ -11,8 +11,9 @@ import (
 	"github.com/turbot/terraform-provider-turbot/helpers"
 )
 
-// input properties which must be passed to a create/update call
-var samlDirectoryInputProperties = []interface{}{"title", "description", "status", "entry_point", "issuer", "certificate", "profile_id_template", "name_id_format", "sign_requests", "allow_idp_initiated_sso", "allow_group_syncing", "profile_groups_attribute", "group_filter", "signature_private_key", "signature_algorithm", "pool_id", "parent", "tags"}
+// input properties which must be passed to a create/update call. pool_id is not one of them: the argument is still
+// accepted, with its deprecation warning, but Guardrails has no such input and refuses a request that carries it.
+var samlDirectoryInputProperties = []interface{}{"title", "description", "status", "entry_point", "issuer", "certificate", "profile_id_template", "name_id_format", "sign_requests", "allow_idp_initiated_sso", "allow_group_syncing", "profile_groups_attribute", "group_filter", "signature_private_key", "signature_algorithm", "parent", "tags"}
 
 // exclude properties from input map to make a create call
 func getSamlDirectoryProperties() []interface{} {

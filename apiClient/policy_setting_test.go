@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinebox/graphql"
 	"github.com/stretchr/testify/assert"
+	"github.com/turbot/terraform-provider-turbot/apiClient/schemacheck"
 )
 
 // Guardrails guards the secretValue/secretValueSource FIELDS with a Turbot/Admin check at the
@@ -85,7 +86,7 @@ func (s *graphqlStub) handler() http.HandlerFunc {
 
 func stubClient(t *testing.T, stub *graphqlStub) *Client {
 	t.Helper()
-	server := httptest.NewServer(stub.handler())
+	server := httptest.NewServer(schemacheck.Handler(t, stub.handler()))
 	t.Cleanup(server.Close)
 	return &Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
 }
@@ -224,10 +225,10 @@ func TestIsSecretReference(t *testing.T) {
 // workspace whose schema predates the fallback's type fields). The ORIGINAL error must surface —
 // degrading to exactly the pre-fallback behavior, never a confusing secondary error.
 func TestReadPolicySettingSurfacesOriginalErrorWhenFallbackFails(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"errors":[{"message":"Forbidden: Insufficient permissions for resource 394355648135523"}]}`)
-	}))
+	})))
 	defer server.Close()
 	client := &Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
 
@@ -243,11 +244,11 @@ func TestReadPolicySettingSurfacesOriginalErrorWhenFallbackFails(t *testing.T) {
 // preserved by handleReadError.
 func TestReadPolicySettingDoesNotFallBackOnOtherErrors(t *testing.T) {
 	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(schemacheck.Handler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"errors":[{"message":"Not Found: Resource not found or not accessible"}]}`)
-	}))
+	})))
 	defer server.Close()
 	client := &Client{Graphql: graphql.NewClient(server.URL + "/graphql")}
 
