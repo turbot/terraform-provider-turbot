@@ -10,15 +10,15 @@
     "ref": "origin/master",
     "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
   },
-  "head": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
+  "head": "2600a08ce21b403ab5c3d38f3f55583ede77e697",
   "pr": "https://github.com/turbot/terraform-provider-turbot/pull/163",
   "manifest": {
     "path": ".claude/fleet/gates.yml",
     "sha": "0db2414f20677a78769cc72d391979583224d35f"
   },
   "owed": {
-    "computedAt": "2026-12-16T12:02:01.651Z",
-    "diffHash": "eeb575d2dd79600c5e9e7ee8e28e795a671bd2e51e9885c54bbdfc8292f464ab",
+    "computedAt": "2026-12-16T12:05:33.528Z",
+    "diffHash": "170cce32fa94e0694f0cac1885848fcd2556016e48be58df7abe616c06ccad03",
     "scopeUnknown": false,
     "kinds": [
       "dependencies",
@@ -139,6 +139,7 @@
       }
     ],
     "paths": [
+      "CHANGELOG.md",
       "go.mod",
       "go.sum",
       "vendor/cloud.google.com/go/compute/LICENSE",
@@ -1667,7 +1668,7 @@
       "vendor/gopkg.in/yaml.v3/yamlprivateh.go",
       "vendor/modules.txt"
     ],
-    "head": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
+    "head": "2600a08ce21b403ab5c3d38f3f55583ede77e697",
     "base": {
       "ref": "origin/master",
       "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
