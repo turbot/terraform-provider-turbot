@@ -233,12 +233,12 @@ func TestFileTagsChangedOutsideTerraformShowInThePlan(t *testing.T) {
 
 	// A tag added outside Terraform is in state after the refresh and not in the configuration, so the update removes it
 	// as it removes any tag the configuration dropped: it sends it as null.
-	for name, c := range map[string]struct{ remote, sent map[string]interface{} }{
+	for name, drift := range map[string]struct{ remote, sent map[string]interface{} }{
 		"changed": {map[string]interface{}{"team": "someone-else"}, config["tags"].(map[string]interface{})},
 		"added":   {map[string]interface{}{"team": "ops", "env": "prod"}, map[string]interface{}{"team": "ops", "env": nil}},
 		"removed": {map[string]interface{}{}, config["tags"].(map[string]interface{})},
 	} {
-		remote, sent := c.remote, c.sent
+		remote, sent := drift.remote, drift.sent
 		f.setTurbotMetadata(state.ID, "tags", remote)
 		drifted := d.refreshed(state)
 		requirePlanned(t, d, drifted, config, "tags")
