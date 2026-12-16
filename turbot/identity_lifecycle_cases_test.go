@@ -244,10 +244,10 @@ func identityLifecycleCases() []lifecycleCase {
 			// Guardrails has no field to update the profile id template with.
 			refused:     map[string]interface{}{"profile_id_template": "{{profile.username}}"},
 			removals:    []lifecycleRemoval{{arg: "group_filter", sent: "groupFilter", want: ""}},
-			unremovable: []string{"description", "issuer", "profile_groups_attribute"},
+			unremovable: []string{"description", "profile_groups_attribute"},
 			secrets:     map[string]string{"signature_private_key": "saml-key-value"},
-			// issuer is sent and stored, but a read does not set it. pool_id is set in the configuration and never sent.
-			notRead: []string{"signature_private_key", "issuer", "pool_id"},
+			// pool_id is set in the configuration and never sent.
+			notRead: []string{"signature_private_key", "pool_id"},
 			skip: map[string]string{
 				"group_id_template": "deprecated: never sent",
 			},

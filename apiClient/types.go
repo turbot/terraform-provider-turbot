@@ -1,5 +1,10 @@
 package apiClient
 
+import (
+	"bytes"
+	"encoding/json"
+)
+
 // Resource
 type CreateResourceResponse struct {
 	Resource struct {
@@ -175,6 +180,26 @@ type PolicyValue struct {
 	Details    string
 	Setting    PolicySetting
 	Turbot     TurbotPolicyMetadata
+}
+
+// UnmarshalJSON reads the response with its value kept as written: a number arrives as a json.Number, so a whole
+// number keeps every digit instead of passing through a float64 (12345678901 would become 1.2345678901e+10).
+func (p *PolicyValue) UnmarshalJSON(data []byte) error {
+	type plain PolicyValue
+	aux := struct {
+		*plain
+		Value json.RawMessage
+	}{plain: (*plain)(p)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	p.Value = nil
+	if len(aux.Value) == 0 {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(aux.Value))
+	decoder.UseNumber()
+	return decoder.Decode(&p.Value)
 }
 
 // PolicyType

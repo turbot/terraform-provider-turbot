@@ -138,6 +138,9 @@ func resourceTurbotFileRead(d *schema.ResourceData, meta interface{}) error {
 	}
 	// assign results back into ResourceData
 	d.Set("parent", resource.Turbot.ParentId)
+	// read back the tags and akas the configuration names, so one changed or removed outside Terraform shows in the plan
+	setConfiguredTags(d, resource.Turbot.Tags)
+	setConfiguredAkas(d, resource.Turbot.Akas)
 	return nil
 }
 
@@ -151,10 +154,6 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	input["data"], err = helpers.JsonStringToMap(d.Get("content").(string))
-	if err != nil {
-		return err
-	}
 	input["id"] = id
 	// A tag that was dropped goes as null, as it does for every other resource whose update takes tags.
 	setMergedTags(d, input)

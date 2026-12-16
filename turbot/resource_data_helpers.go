@@ -64,6 +64,38 @@ func storeAkas(aka, propertyName string, d *schema.ResourceData, meta interface{
 	return nil
 }
 
+// setConfiguredAkas reads back the akas a configuration names, and only those. Guardrails adds akas of its own to many
+// objects (an ARN, say), so the list it holds is longer than the one in the configuration, and storing all of it would
+// show every one of them as a change. State keeps each aka it already holds that Guardrails still has, in the order the
+// configuration gave them, so one that has gone shows in the next plan. State with no akas (a configuration that sets
+// none, or a resource just imported) is left as it is: an aka nobody configured is not a difference.
+func setConfiguredAkas(d *schema.ResourceData, remote []string) {
+	configured, _ := d.Get("akas").([]interface{})
+	if len(configured) == 0 {
+		return
+	}
+	held := make(map[string]bool, len(remote))
+	for _, aka := range remote {
+		held[aka] = true
+	}
+	kept := make([]interface{}, 0, len(configured))
+	for _, aka := range configured {
+		if s, ok := aka.(string); ok && held[s] {
+			kept = append(kept, aka)
+		}
+	}
+	d.Set("akas", kept)
+}
+
+// setConfiguredTags reads back the tags of an object whose configuration sets tags. With none in state the tags
+// Guardrails holds are not a difference, so they are left out and the plan of a configuration without tags stays empty.
+func setConfiguredTags(d *schema.ResourceData, remote map[string]interface{}) {
+	if configured, _ := d.Get("tags").(map[string]interface{}); len(configured) == 0 {
+		return
+	}
+	d.Set("tags", remote)
+}
+
 // storeAkasOfNewObject is storeAkas for a create, run after the new object's id is in the ResourceData. The akas only
 // feed the diff of the argument that names a parent, and the next refresh reads them again, so a failure to read them
 // must not fail the create: the error would leave Terraform with an object it made and never recorded, or a tainted one
