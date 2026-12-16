@@ -143,6 +143,8 @@ func TestGoogleDirectoryPGPSecretThroughTerraform(t *testing.T) {
 			Check: func(s *terraform.State) error {
 				state := stateAttributes(t, s, c.address())
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				if got := f.input("createGoogleDirectory")["clientSecret"]; got != realSecret {
 					t.Errorf("the create sent clientSecret %v, want the configured secret", got)
 				}
@@ -159,6 +161,8 @@ func TestGoogleDirectoryPGPSecretThroughTerraform(t *testing.T) {
 			Check: func(s *terraform.State) error {
 				state := stateAttributes(t, s, c.address())
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				requireOps(t, f, "updateGoogleDirectory")
 				input := f.input("updateGoogleDirectory")
 				if input["title"] != "Google 2" {
@@ -180,6 +184,8 @@ func TestGoogleDirectoryPGPSecretThroughTerraform(t *testing.T) {
 			Check: func(s *terraform.State) error {
 				state := stateAttributes(t, s, c.address())
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				requireOps(t, f, "updateGoogleDirectory")
 				if got := f.input("updateGoogleDirectory")["clientSecret"]; got != newSecret {
 					t.Errorf("changing the secret sent clientSecret %v, want the new secret", got)
@@ -320,6 +326,8 @@ func TestPolicySettingPGPValueThroughTerraform(t *testing.T) {
 				state := stateAttributes(t, s, c.address())
 				id = state["id"]
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				if got := f.input("createPolicySetting")["value"]; got != realValue {
 					t.Errorf("the create sent value %v, want the configured value", got)
 				}
@@ -336,6 +344,8 @@ func TestPolicySettingPGPValueThroughTerraform(t *testing.T) {
 			Check: func(s *terraform.State) error {
 				state := stateAttributes(t, s, c.address())
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				requireOps(t, f, "updatePolicySetting")
 				if got := f.input("updatePolicySetting")["note"]; got != "second" {
 					t.Errorf("the update sent note %v, want second", got)
@@ -351,6 +361,8 @@ func TestPolicySettingPGPValueThroughTerraform(t *testing.T) {
 			Check: func(s *terraform.State) error {
 				state := stateAttributes(t, s, c.address())
 				watch.note(t, state)
+				// each step checks its own requests: the next step's PreConfig forgets them
+				watch.requireNoneSent(t, f)
 				requireOps(t, f, "updatePolicySetting")
 				if got := f.input("updatePolicySetting")["value"]; got != newValue {
 					t.Errorf("changing the value sent value %v, want the new value", got)
