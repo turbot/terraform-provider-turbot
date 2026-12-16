@@ -153,10 +153,8 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	input["data"], err = helpers.JsonStringToMap(d.Get("content").(string))
-	if err != nil {
-		return err
-	}
+	// the data is the content, or empty when the file has none: a put replaces the data, so removing the content
+	// empties the file
 	input["id"] = id
 
 	// Check if parent actually changed
