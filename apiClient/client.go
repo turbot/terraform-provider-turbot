@@ -5,11 +5,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/go-yaml/yaml"
 	"github.com/machinebox/graphql"
 	"github.com/mitchellh/go-homedir"
 	errorsHandler "github.com/turbot/terraform-provider-turbot/errors"
 	"github.com/turbot/terraform-provider-turbot/helpers"
+	"gopkg.in/yaml.v2"
 	"net/url"
 	"os"
 	"path"
@@ -37,6 +37,10 @@ type Client struct {
 
 	// inputFields remembers what introspection said about each input type: see InputFields.
 	inputFields inputFieldCache
+
+	// notificationsPreview remembers whether the Notifications preview is on: see
+	// NotificationsPreviewEnabled.
+	notificationsPreview featureFlagCache
 }
 
 func CreateClient(config ClientConfig) (*Client, error) {

@@ -1,0 +1,301 @@
+package turbot
+
+import "github.com/iancoleman/strcase"
+
+// The nine resources that manage who can sign in and what they can do, and what each sends today.
+
+const (
+	lifecycleIdentityID    = "200"
+	lifecycleIdentityAka   = "tmod:@turbot/turbot-iam#/profile/alice"
+	lifecycleTypeID        = "300"
+	lifecycleTypeAka       = "tmod:@turbot/turbot-iam#/permission/types/turbot"
+	lifecycleLevelID       = "301"
+	lifecycleLevelAka      = "tmod:@turbot/turbot-iam#/permission/levels/owner"
+	lifecycleExistingGrant = "500"
+)
+
+// identityFixtures puts the objects a grant points at on the server: a profile, a permission type and level, and a
+// grant a grant activation can activate.
+func identityFixtures(f *fakeGuardrails) {
+	for id, aka := range map[string]string{lifecycleIdentityID: lifecycleIdentityAka, lifecycleTypeID: lifecycleTypeAka, lifecycleLevelID: lifecycleLevelAka} {
+		f.add(map[string]interface{}{"turbot": map[string]interface{}{"id": id, "akas": []interface{}{aka}}})
+	}
+	f.add(map[string]interface{}{
+		"permissionTypeId":  lifecycleTypeID,
+		"permissionLevelId": lifecycleLevelID,
+		"turbot":            map[string]interface{}{"id": lifecycleExistingGrant, "profileId": lifecycleIdentityID, "resourceId": lifecycleParentID},
+	})
+}
+
+// sent is a change whose new value reaches the top level of the update input, under the camel-case name of the argument.
+func sent(arg string, value interface{}) lifecycleChange {
+	return lifecycleChange{arg: arg, value: value, sent: strcase.ToLowerCamel(arg), want: value}
+}
+
+// sentData is a change whose new value reaches the data of the update input.
+func sentData(arg string, value interface{}) lifecycleChange {
+	return lifecycleChange{arg: arg, value: value, sent: "data." + strcase.ToLowerCamel(arg), want: value}
+}
+
+// unsent is a change the update does not carry.
+func unsent(arg string, value interface{}) lifecycleChange {
+	return lifecycleChange{arg: arg, value: value, notSent: true}
+}
+
+func identityLifecycleCases() []lifecycleCase {
+	tags := map[string]interface{}{"team": "iam"}
+	return []lifecycleCase{
+		{
+			resource: "turbot_profile",
+			create:   "createResource", update: "updateResource", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "Alice", "profile_id": "alice@example.com", "display_name": "Alice A",
+				"given_name": "Alice", "family_name": "Anders", "email": "alice@example.com", "directory_pool_id": "pool",
+				"external_id": "ext-1", "last_login_timestamp": "2024-01-01T00:00:00Z", "middle_name": "M", "picture": "https://example.com/a.png",
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "type": "tmod:@turbot/turbot-iam#/resource/types/profile",
+				"data": map[string]interface{}{
+					"title": "Alice", "status": "Active", "displayName": "Alice A", "givenName": "Alice", "familyName": "Anders",
+					"email": "alice@example.com", "directoryPoolId": "pool", "profileId": "alice@example.com", "middleName": "M",
+					"picture": "https://example.com/a.png", "externalId": "ext-1", "lastLoginTimestamp": "2024-01-01T00:00:00Z",
+				},
+			},
+			changes: []lifecycleChange{
+				sentData("title", "Alice 2"), sentData("display_name", "Alice B"), sentData("given_name", "Alicia"),
+				sentData("family_name", "Andersen"), sentData("email", "alice2@example.com"), sentData("directory_pool_id", "pool2"),
+				sentData("external_id", "ext-2"), sentData("last_login_timestamp", "2024-02-01T00:00:00Z"), sentData("middle_name", "N"),
+				sentData("picture", "https://example.com/b.png"), sentData("status", "Inactive"),
+				// profile_id is left out of an update, so changing it plans an update that changes nothing.
+				unsent("profile_id", "alice2@example.com"),
+			},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID,
+				"data": map[string]interface{}{
+					"title": "Alice 2", "status": "Inactive", "displayName": "Alice B", "givenName": "Alicia", "familyName": "Andersen",
+					"email": "alice2@example.com", "directoryPoolId": "pool2", "middleName": "N",
+					"picture": "https://example.com/b.png", "externalId": "ext-2", "lastLoginTimestamp": "2024-02-01T00:00:00Z",
+				},
+			},
+			// directory_pool_id is sent and stored, but a read does not set it.
+			notRead: []string{"directory_pool_id"},
+		},
+		{
+			resource: "turbot_local_directory",
+			create:   "createLocalDirectory", update: "updateLocalDirectory", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "dir", "profile_id_template": "{{profile.email}}", "description": "d", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "dir", "profileIdTemplate": "{{profile.email}}", "description": "d",
+				"tags": tags, "status": "ACTIVE",
+			},
+			changes: []lifecycleChange{
+				sent("title", "dir2"), sent("description", "d2"),
+				// profile_id_template and tags are left out of an update.
+				unsent("profile_id_template", "{{profile.username}}"), unsent("tags", map[string]interface{}{"team": "ops"}),
+			},
+			updateInput: map[string]interface{}{"parent": lifecycleParentID, "title": "dir2", "description": "d2"},
+		},
+		{
+			resource: "turbot_google_directory",
+			create:   "createGoogleDirectory", update: "updateGoogleDirectory", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "google", "profile_id_template": "profileemail", "client_id": "client.apps.example.com",
+				"client_secret": "google-secret-value", "description": "d", "hosted_name": "example.com", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "google", "profileIdTemplate": "profileemail", "clientId": "client.apps.example.com",
+				"clientSecret": "google-secret-value", "description": "d", "hostedDomain": "example.com", "tags": tags, "status": "ACTIVE",
+			},
+			changes: []lifecycleChange{
+				sent("title", "google 2"), sent("description", "d2"), sent("client_id", "client2.apps.example.com"),
+				sent("client_secret", "google-secret-two"),
+				{arg: "hosted_name", value: "example.org", sent: "hostedDomain", want: "example.org"},
+				// profile_id_template and tags are left out of an update.
+				unsent("profile_id_template", "profileusername"), unsent("tags", map[string]interface{}{"team": "ops"}),
+			},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID, "title": "google 2", "clientId": "client2.apps.example.com", "clientSecret": "google-secret-two",
+				"description": "d2", "hostedDomain": "example.org",
+			},
+			replace: map[string]interface{}{"pgp_key": "keybase:someone"},
+			secrets: map[string]string{"client_secret": "google-secret-value"},
+			notRead: []string{"client_secret"},
+			skip: map[string]string{
+				"pool_id":             "deprecated: never sent",
+				"group_id_template":   "deprecated: never sent",
+				"login_name_template": "deprecated: never sent",
+			},
+		},
+		{
+			resource: "turbot_ldap_directory",
+			create:   "createLdapDirectory", update: "updateLdapDirectory", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "ldap", "profile_id_template": "{{profile.email}}", "distinguished_name": "CN=Turbot",
+				"password": "ldap-password-value", "url": "ldaps://ldap.example.com", "base": "dc=example,dc=com",
+				"tls_enabled": false, "reject_unauthorized": true, "description": "d", "group_profile_id_template": "{{group.cn}}",
+				"disabled_user_filter": "f1", "user_search_filter": "f2", "group_object_filter": "f3", "group_search_filter": "f4",
+				"group_sync_filter": "f5", "user_object_filter": "f6", "user_match_filter": "f7", "user_canonical_name_attribute": "a1",
+				"user_email_attribute": "a2", "user_display_name_attribute": "a3", "user_given_name_attribute": "a4",
+				"user_family_name_attribute": "a5", "tls_server_certificate": "cert", "group_member_of_attribute": "a6",
+				"group_membership_attribute": "a7", "connectivity_test_filter": "f8", "disabled_group_filter": "f9", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "ldap", "profileIdTemplate": "{{profile.email}}", "distinguishedName": "CN=Turbot",
+				"password": "ldap-password-value", "url": "ldaps://ldap.example.com", "base": "dc=example,dc=com",
+				"tlsEnabled": false, "rejectUnauthorized": true, "description": "d", "groupProfileIdTemplate": "{{group.cn}}",
+				"disabledUserFilter": "f1", "userSearchFilter": "f2", "groupObjectFilter": "f3", "groupSearchFilter": "f4",
+				"groupSyncFilter": "f5", "userObjectFilter": "f6", "userMatchFilter": "f7", "userCanonicalNameAttribute": "a1",
+				"userEmailAttribute": "a2", "userDisplayNameAttribute": "a3", "userGivenNameAttribute": "a4",
+				"userFamilyNameAttribute": "a5", "tlsServerCertificate": "cert", "groupMemberOfAttribute": "a6",
+				"groupMembershipAttribute": "a7", "connectivityTestFilter": "f8", "disabledGroupFilter": "f9", "tags": tags, "status": "NEW",
+			},
+			changes: []lifecycleChange{
+				sent("title", "ldap 2"), sent("description", "d2"), sent("url", "ldaps://ldap2.example.com"), sent("base", "dc=example,dc=org"),
+				sent("distinguished_name", "CN=Other"), sent("password", "ldap-password-two"), sent("disabled_user_filter", "g1"),
+				sent("user_search_filter", "g2"), sent("group_object_filter", "g3"), sent("group_search_filter", "g4"),
+				sent("group_sync_filter", "g5"), sent("user_object_filter", "g6"), sent("user_match_filter", "g7"),
+				sent("user_canonical_name_attribute", "b1"), sent("user_email_attribute", "b2"), sent("user_display_name_attribute", "b3"),
+				sent("user_given_name_attribute", "b4"), sent("user_family_name_attribute", "b5"), sent("tls_server_certificate", "cert2"),
+				sent("group_member_of_attribute", "b6"), sent("group_membership_attribute", "b7"), sent("connectivity_test_filter", "g8"),
+				sent("disabled_group_filter", "g9"), sent("tags", map[string]interface{}{"team": "ops"}), sent("tls_enabled", true),
+				// profile_id_template and group_profile_id_template are left out of an update, and so is a Boolean set to false:
+				// the update sends only the arguments that hold a value, and false holds none.
+				unsent("reject_unauthorized", false), unsent("profile_id_template", "{{profile.username}}"),
+				unsent("group_profile_id_template", "{{group.name}}"),
+			},
+			updateInput: map[string]interface{}{
+				"title": "ldap 2", "description": "d2", "url": "ldaps://ldap2.example.com", "base": "dc=example,dc=org",
+				"distinguishedName": "CN=Other", "password": "ldap-password-two", "disabledUserFilter": "g1", "userSearchFilter": "g2",
+				"groupObjectFilter": "g3", "groupSearchFilter": "g4", "groupSyncFilter": "g5", "userObjectFilter": "g6",
+				"userMatchFilter": "g7", "userCanonicalNameAttribute": "b1", "userEmailAttribute": "b2", "userDisplayNameAttribute": "b3",
+				"userGivenNameAttribute": "b4", "userFamilyNameAttribute": "b5", "tlsServerCertificate": "cert2",
+				"groupMemberOfAttribute": "b6", "groupMembershipAttribute": "b7", "connectivityTestFilter": "g8", "disabledGroupFilter": "g9",
+				"tags": map[string]interface{}{"team": "ops"}, "tlsEnabled": true,
+			},
+			secrets: map[string]string{"password": "ldap-password-value"},
+			notRead: []string{"password"},
+			skip: map[string]string{
+				"user_search_attributes": "a list in the configuration and in Guardrails, but the client reads it into a string",
+			},
+		},
+		{
+			resource: "turbot_saml_directory",
+			create:   "createSamlDirectory", update: "updateSamlDirectory", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "saml", "description": "d", "entry_point": "https://idp.example.com/sso",
+				"certificate": "CERT", "profile_id_template": "{{profile.email}}", "issuer": "https://idp.example.com",
+				"sign_requests": "true", "signature_algorithm": "SHA256", "signature_private_key": "saml-key-value",
+				"allow_group_syncing": true, "allow_idp_initiated_sso": true, "profile_groups_attribute": "groups", "group_filter": "g1",
+				"pool_id": "pool-1", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "saml", "description": "d", "status": "ACTIVE", "entryPoint": "https://idp.example.com/sso",
+				"certificate": "CERT", "profileIdTemplate": "{{profile.email}}", "issuer": "https://idp.example.com",
+				"nameIdFormat": "UNSPECIFIED", "signRequests": true, "signatureAlgorithm": "SHA256", "signaturePrivateKey": "saml-key-value",
+				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "profileGroupsAttribute": "groups", "groupFilter": "g1", "poolId": "pool-1", "tags": tags,
+			},
+			changes: []lifecycleChange{
+				sent("title", "saml 2"), sent("description", "d2"), sent("entry_point", "https://idp2.example.com/sso"), sent("certificate", "CERT2"),
+				sent("issuer", "https://idp2.example.com"), sent("name_id_format", "EMAIL"),
+				{arg: "sign_requests", value: "false", sent: "signRequests", want: false},
+				sent("signature_algorithm", "SHA512"), sent("signature_private_key", "saml-key-two"), sent("profile_groups_attribute", "groups2"),
+				sent("group_filter", "g2"), sent("pool_id", "pool-2"),
+				// profile_id_template and tags are left out of an update, and so is a Boolean set to false.
+				unsent("profile_id_template", "{{profile.username}}"), unsent("tags", map[string]interface{}{"team": "ops"}),
+				unsent("allow_group_syncing", false), unsent("allow_idp_initiated_sso", false),
+			},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID, "title": "saml 2", "description": "d2", "status": "ACTIVE", "entryPoint": "https://idp2.example.com/sso",
+				"certificate": "CERT2", "issuer": "https://idp2.example.com", "nameIdFormat": "EMAIL", "signRequests": false,
+				"signatureAlgorithm": "SHA512", "signaturePrivateKey": "saml-key-two", "profileGroupsAttribute": "groups2", "groupFilter": "g2",
+				"poolId": "pool-2",
+			},
+			secrets: map[string]string{"signature_private_key": "saml-key-value"},
+			// issuer and pool_id are sent and stored, but a read does not set them.
+			notRead: []string{"signature_private_key", "issuer", "pool_id"},
+			skip: map[string]string{
+				"group_id_template": "deprecated: never sent",
+			},
+		},
+		{
+			resource: "turbot_turbot_directory",
+			create:   "createTurbotDirectory", update: "updateTurbotDirectory", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "turbot", "profile_id_template": "{{profile.email}}", "server": "https://turbot.example.com",
+				"description": "d", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "turbot", "profileIdTemplate": "{{profile.email}}", "server": "https://turbot.example.com",
+				"description": "d", "tags": tags, "status": "ACTIVE",
+			},
+			changes: []lifecycleChange{
+				sent("title", "turbot 2"), sent("description", "d2"), sent("tags", map[string]interface{}{"team": "ops"}),
+				// profile_id_template and server are left out of an update.
+				unsent("profile_id_template", "{{profile.username}}"), unsent("server", "https://turbot2.example.com"),
+			},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID, "title": "turbot 2", "description": "d2", "status": "ACTIVE", "tags": map[string]interface{}{"team": "ops"},
+			},
+		},
+		{
+			resource: "turbot_local_directory_user",
+			create:   "createResource", update: "updateResource", delete: "deleteResource", deleteKey: "id",
+			config: map[string]interface{}{
+				"parent": lifecycleParentAka, "title": "Kai", "email": "kai@example.com", "display_name": "Kai D", "given_name": "Kai",
+				"middle_name": "M", "family_name": "Daguerre", "picture": "https://example.com/k.png", "tags": tags,
+			},
+			createInput: map[string]interface{}{
+				"parent": lifecycleParentAka, "type": "tmod:@turbot/turbot-iam#/resource/types/localDirectoryUser", "tags": tags,
+				"data": map[string]interface{}{
+					"title": "Kai", "email": "kai@example.com", "status": "Active", "displayName": "Kai D", "givenName": "Kai",
+					"middleName": "M", "familyName": "Daguerre", "picture": "https://example.com/k.png",
+				},
+			},
+			changes: []lifecycleChange{
+				sentData("title", "Kai 2"), sentData("email", "kai2@example.com"), sentData("display_name", "Kai E"), sentData("given_name", "Kay"),
+				sentData("middle_name", "N"), sentData("family_name", "Daguere"), sentData("picture", "https://example.com/k2.png"),
+				sent("tags", map[string]interface{}{"team": "ops"}),
+			},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID, "tags": map[string]interface{}{"team": "ops"},
+				"data": map[string]interface{}{
+					"title": "Kai 2", "email": "kai2@example.com", "status": "Active", "displayName": "Kai E", "givenName": "Kay",
+					"middleName": "N", "familyName": "Daguere", "picture": "https://example.com/k2.png",
+				},
+			},
+		},
+		{
+			resource: "turbot_grant",
+			create:   "createGrant", delete: "deleteGrant", deleteKey: "id",
+			fixtures: identityFixtures,
+			config: map[string]interface{}{
+				"identity": lifecycleIdentityID, "type": lifecycleTypeAka, "level": lifecycleLevelAka, "resource": lifecycleParentAka,
+			},
+			createInput: map[string]interface{}{
+				"identity": lifecycleIdentityID, "type": lifecycleTypeAka, "level": lifecycleLevelAka, "resource": lifecycleParentAka,
+			},
+			replace: map[string]interface{}{
+				"identity": "201", "type": "tmod:@turbot/turbot-iam#/permission/types/other",
+				"level": "tmod:@turbot/turbot-iam#/permission/levels/other", "resource": "tmod:@turbot/turbot#/other",
+			},
+			// The state of a create holds the akas the configuration gave, and an import holds the ids Guardrails keeps.
+			// The two plan as equal because each aka is in the akas stored beside the argument.
+			importIgnore: []string{"identity", "type", "level", "resource"},
+			afterImport: map[string]string{
+				"identity": lifecycleIdentityID, "type": lifecycleTypeID, "level": lifecycleLevelID, "resource": lifecycleParentID,
+			},
+		},
+		{
+			resource: "turbot_grant_activation",
+			create:   "activateGrant", delete: "deactivateGrant", deleteKey: "activation",
+			fixtures: identityFixtures,
+			config:   map[string]interface{}{"grant": lifecycleExistingGrant, "resource": lifecycleParentAka},
+			createInput: map[string]interface{}{
+				"grant": lifecycleExistingGrant, "resource": lifecycleParentAka,
+			},
+			replace: map[string]interface{}{"grant": "501", "resource": "tmod:@turbot/turbot#/other"},
+		},
+	}
+}

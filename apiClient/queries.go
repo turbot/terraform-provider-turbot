@@ -980,8 +980,14 @@ const guardrailTypeFields = `uri
 
 // guardrail(id:) answers the id of any resource, returning a non-guardrail with a null type, so
 // the type is selected here and its absence read as not found. `data` is a Scalar that Guardrails
-// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them.
-func readGuardrailQuery() string {
+// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them, and its
+// notificationPlanId where it has notification plans. `severity` is selected only where the server
+// has it: Guardrails 5.61 has no such field, and asking for it would fail the read.
+func readGuardrailQuery(withSeverity bool) string {
+	severity := ""
+	if withSeverity {
+		severity = "\n\t\tseverity"
+	}
 	return `query ReadGuardrail($id: ID!) {
 	guardrail(id: $id, options: {notFound: RETURN_NULL}) {
 		title
@@ -990,7 +996,7 @@ func readGuardrailQuery() string {
 		accountFilter
 		accountFilterId
 		resourceFilter
-		resourceFilterId
+		resourceFilterId` + severity + `
 		data
 		type {
 		` + guardrailTypeFields + `
@@ -1052,6 +1058,146 @@ func deleteGuardrailMutation() string {
 		turbot {
 			id
 		}
+	}
+}`
+}
+
+const notificationPlanFields = `id
+		title
+		description
+		kind
+		isDefault
+		builtIn
+		akas
+		rules
+		reminders`
+
+const notificationTemplateFields = `id
+		title
+		description
+		kind
+		sender
+		subject
+		body
+		isDefault
+		shipped
+		akas`
+
+// featureFlagQuery reads one feature flag. The flag id is a variable, never interpolated.
+func featureFlagQuery() string {
+	return `query FeatureFlag($flagId: String!) {
+	featureFlag(flagId: $flagId) {
+		enabled
+	}
+}`
+}
+
+func createNotificationPlanMutation() string {
+	return `mutation CreateNotificationPlan($input: CreateNotificationPlanInput!) {
+	plan: createNotificationPlan(input: $input) {
+		id
+	}
+}`
+}
+
+// notFound: RETURN_NULL makes a missing plan arrive as `plan: null`, so "gone" is decided by the
+// response shape and never by error text.
+func readNotificationPlanQuery() string {
+	return `query ReadNotificationPlan($id: ID!) {
+	plan: notificationPlan(id: $id, options: {notFound: RETURN_NULL}) {
+		` + notificationPlanFields + `
+	}
+}`
+}
+
+func listNotificationPlansQuery() string {
+	return `query ListNotificationPlans($paging: String) {
+	plans: notificationPlans(paging: $paging) {
+		paging {
+			next
+		}
+		items {
+			` + notificationPlanFields + `
+		}
+	}
+}`
+}
+
+func updateNotificationPlanMutation() string {
+	return `mutation UpdateNotificationPlan($input: UpdateNotificationPlanInput!) {
+	plan: updateNotificationPlan(input: $input) {
+		id
+	}
+}`
+}
+
+func deleteNotificationPlanMutation() string {
+	return `mutation DeleteNotificationPlan($id: ID!) {
+	plan: deleteNotificationPlan(input: {id: $id}) {
+		id
+	}
+}`
+}
+
+func makeNotificationPlanDefaultMutation() string {
+	return `mutation MakeNotificationPlanDefault($id: ID!) {
+	plan: makeNotificationPlanDefault(input: {id: $id}) {
+		id
+		isDefault
+	}
+}`
+}
+
+func createNotificationTemplateMutation() string {
+	return `mutation CreateNotificationTemplate($input: CreateNotificationTemplateInput!) {
+	template: createNotificationTemplate(input: $input) {
+		id
+	}
+}`
+}
+
+func readNotificationTemplateQuery() string {
+	return `query ReadNotificationTemplate($id: ID!) {
+	template: notificationTemplate(id: $id, options: {notFound: RETURN_NULL}) {
+		` + notificationTemplateFields + `
+	}
+}`
+}
+
+func listNotificationTemplatesQuery() string {
+	return `query ListNotificationTemplates($paging: String) {
+	templates: notificationTemplates(paging: $paging) {
+		paging {
+			next
+		}
+		items {
+			` + notificationTemplateFields + `
+		}
+	}
+}`
+}
+
+func updateNotificationTemplateMutation() string {
+	return `mutation UpdateNotificationTemplate($input: UpdateNotificationTemplateInput!) {
+	template: updateNotificationTemplate(input: $input) {
+		id
+	}
+}`
+}
+
+func deleteNotificationTemplateMutation() string {
+	return `mutation DeleteNotificationTemplate($id: ID!) {
+	template: deleteNotificationTemplate(input: {id: $id}) {
+		id
+	}
+}`
+}
+
+func makeNotificationTemplateDefaultMutation() string {
+	return `mutation MakeNotificationTemplateDefault($id: ID!) {
+	template: makeNotificationTemplateDefault(input: {id: $id}) {
+		id
+		isDefault
 	}
 }`
 }
