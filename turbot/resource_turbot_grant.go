@@ -105,22 +105,14 @@ func resourceTurbotGrantCreate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	// set akas properties by loading resource and fetching the akas
-	if err := storeAkas(resourceAka, "resource_akas", d, meta); err != nil {
-		return err
-	}
-	if err := storeAkas(identityAka, "identity_akas", d, meta); err != nil {
-		return err
-	}
-	if err := storeAkas(permissionTypeAka, "permission_type_akas", d, meta); err != nil {
-		return err
-	}
-	if err := storeAkas(permissionLevelAka, "permission_level_akas", d, meta); err != nil {
-		return err
-	}
-
-	// assign the id
+	// assign the id first: the grant exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(TurbotGrantMetadata.Id)
+
+	// set akas properties by loading resource and fetching the akas
+	storeAkasOfNewObject(resourceAka, "resource_akas", d, meta)
+	storeAkasOfNewObject(identityAka, "identity_akas", d, meta)
+	storeAkasOfNewObject(permissionTypeAka, "permission_type_akas", d, meta)
+	storeAkasOfNewObject(permissionLevelAka, "permission_level_akas", d, meta)
 	return nil
 }
 

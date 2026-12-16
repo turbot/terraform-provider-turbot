@@ -176,12 +176,12 @@ func resourceTurbotPolicySettingCreate(d *schema.ResourceData, meta interface{})
 		// update state value setting with yaml parsed valueSource
 		setValueFromValueSource(input["valueSource"].(string), d)
 	}
+	// assign the id first: the setting exists in Guardrails now, so a failure below must not leave it out of state
+	d.SetId(policySetting.Turbot.Id)
 	// if pgp_key has been supplied, encrypt value and value_source
 	storeValue(d, policySetting)
 	// set akas properties by loading resource and fetching the akas
-	if err := storeAkas(resourceAka, "resource_akas", d, meta); err != nil {
-		return err
-	}
+	storeAkasOfNewObject(resourceAka, "resource_akas", d, meta)
 
 	// NOTE: TemplateInput can be string or array of strings
 	// - In case of string, we return string
@@ -198,8 +198,6 @@ func resourceTurbotPolicySettingCreate(d *schema.ResourceData, meta interface{})
 	d.Set("valid_from_timestamp", policySetting.ValidFromTimestamp)
 	d.Set("valid_to_timestamp", policySetting.ValidToTimestamp)
 	d.Set("type", policySetting.Type.Uri)
-	// assign the id
-	d.SetId(policySetting.Turbot.Id)
 
 	return nil
 }
@@ -258,6 +256,11 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 	input := mapFromResourceData(d, getPolicySettingUpdateProperties())
 	input["id"] = id
 
+	// A failed update leaves the setting in state as it was. Without partial mode the state would take the new
+	// configuration, which Guardrails refused, and the next plan would show nothing to change. The setting stays in state
+	// with its id either way, so no failure below clears it: the object still exists in Guardrails.
+	d.Partial(true)
+
 	var err error
 	if value, ok := d.GetOk("template_input"); ok {
 		// NOTE: ParseYamlString doesn't validate input as valid YAML format, on error it just returns the value
@@ -268,7 +271,6 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 	policySetting, err := client.UpdatePolicySetting(input)
 	if err != nil {
 		if !errors.FailedValidationError(err) {
-			d.SetId("")
 			return err
 		}
 		// so we have a data validation error - try using value as valueSource
@@ -277,9 +279,12 @@ func resourceTurbotPolicySettingUpdate(d *schema.ResourceData, meta interface{})
 		// try again
 		policySetting, err = client.UpdatePolicySetting(input)
 		if err != nil {
-			d.SetId("")
 			return err
 		}
+	}
+	// Guardrails took the update: from here the state holds the new configuration, whatever else fails.
+	d.Partial(false)
+	if _, retried := input["valueSource"]; retried {
 		// update state value setting with yaml parsed valueSource
 		setValueFromValueSource(input["valueSource"].(string), d)
 	}

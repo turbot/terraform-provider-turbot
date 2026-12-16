@@ -177,7 +177,7 @@ func platformLifecycleCases() []lifecycleCase {
 			replace: map[string]interface{}{"resource": lifecycleOtherParentID},
 		},
 		{
-			resource: "turbot_policy_setting", read: "policySetting", loseStateOnFailedUpdate: true,
+			resource: "turbot_policy_setting", read: "policySetting",
 			create: "createPolicySetting", update: "updatePolicySetting", delete: "deletePolicySetting", deleteKey: "id",
 			config: map[string]interface{}{
 				"type": lifecycleSettingType, "resource": lifecycleParentAka, "value": "small", "note": "first",

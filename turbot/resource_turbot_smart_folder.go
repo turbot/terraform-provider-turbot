@@ -86,7 +86,7 @@ func resourceTurbotSmartFolderCreate(d *schema.ResourceData, meta interface{}) e
 	// assign the id
 	d.SetId(smartFolder.Turbot.Id)
 	// TODO Remove Read call once schema changes are In.
-	return resourceTurbotSmartFolderRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotSmartFolderRead)
 }
 
 func resourceTurbotSmartFolderUpdate(d *schema.ResourceData, meta interface{}) error {

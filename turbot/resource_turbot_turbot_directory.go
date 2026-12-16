@@ -89,12 +89,10 @@ func resourceTurbotTurbotDirectoryCreate(d *schema.ResourceData, meta interface{
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(turbotDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(turbotDirectory.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(turbotDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign properties coming back from create graphQl API
 	d.Set("parent", turbotDirectory.Turbot.ParentId)
 	d.Set("title", turbotDirectory.Title)

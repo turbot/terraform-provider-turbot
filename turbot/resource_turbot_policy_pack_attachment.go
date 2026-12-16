@@ -104,22 +104,21 @@ func resourceTurbotPolicyPackAttachmentCreate(d *schema.ResourceData, meta inter
 		return err
 	}
 
+	// Record the attachment first: it exists in Guardrails now, so a failure below must not leave it out of state.
+	// Always store the resolved numeric ID in state and the state ID so parsePolicyPackId
+	// (which splits on the first underscore) works correctly for all input formats.
+	d.SetId(buildPolicyPackId(resolvedPolicyPackId, resource))
+	d.Set("resource", resource)
+	d.Set("policy_pack", resolvedPolicyPackId)
+
 	// Store resource AKAs for DiffSuppressFunc on the resource field
-	if err := storeAkas(resource, "resource_akas", d, meta); err != nil {
-		return err
-	}
+	storeAkasOfNewObject(resource, "resource_akas", d, meta)
 	// Reuse AKAs from the already-fetched policy pack identity to avoid a second round-trip
 	policyPackAkas := policyPackIdentity.Akas
 	if len(policyPackAkas) == 0 {
 		policyPackAkas = []string{resolvedPolicyPackId}
 	}
 	d.Set("policy_pack_akas", policyPackAkas)
-
-	// Always store the resolved numeric ID in state and the state ID so parsePolicyPackId
-	// (which splits on the first underscore) works correctly for all input formats.
-	d.SetId(buildPolicyPackId(resolvedPolicyPackId, resource))
-	d.Set("resource", resource)
-	d.Set("policy_pack", resolvedPolicyPackId)
 	return nil
 }
 
