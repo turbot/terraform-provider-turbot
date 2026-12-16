@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,34 +24,6 @@ const (
 	lifecycleModOrg    = "turbot"
 	lifecycleModName   = "test-mod"
 )
-
-// The three of a mute's own properties, and what each is for. A mute builds its input from the package-level map
-// controlProperties, and deletes from it as it goes (a create with a control id drops resource and control_type, an
-// update drops the ids, a delete drops the rest), so one mute changes what the next one sends. A test puts the map back.
-var pristineControlProperties = copyStringMap(controlProperties)
-
-func copyStringMap(in map[string]string) map[string]string {
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
-}
-
-// restoreControlProperties gives a test the properties a first mute in a process sees, and puts them back after it.
-func restoreControlProperties(t *testing.T) {
-	t.Helper()
-	reset := func() {
-		for k := range controlProperties {
-			delete(controlProperties, k)
-		}
-		for k, v := range pristineControlProperties {
-			controlProperties[k] = v
-		}
-	}
-	reset()
-	t.Cleanup(reset)
-}
 
 // controlFixtures puts a control that is not muted on the server.
 func controlFixtures(f *fakeGuardrails) {
@@ -88,7 +61,7 @@ func fastAttachmentChecks(t *testing.T) {
 
 // A mute can name its control by the resource it is on and its type instead of by id.
 func TestControlMuteByResourceAndType(t *testing.T) {
-	c := lifecycleCase{resource: "turbot_control_mute", setup: restoreControlProperties, fixtures: controlFixtures}
+	c := lifecycleCase{resource: "turbot_control_mute", fixtures: controlFixtures}
 	f := c.server(t)
 	d := c.driver(t, f)
 	config := map[string]interface{}{"resource": lifecycleParentAka, "control_type": lifecycleControlTp, "note": "by type"}
@@ -114,7 +87,7 @@ func TestControlMuteByResourceAndType(t *testing.T) {
 
 // A control unmuted outside Terraform has no mute left: the refresh drops it from state and the next plan mutes it again.
 func TestControlMuteUnmutedOutsideTerraform(t *testing.T) {
-	c := lifecycleCase{resource: "turbot_control_mute", setup: restoreControlProperties, fixtures: controlFixtures}
+	c := lifecycleCase{resource: "turbot_control_mute", fixtures: controlFixtures}
 	f := c.server(t)
 	d := c.driver(t, f)
 	config := map[string]interface{}{"control_id": lifecycleControlID, "note": "first"}
@@ -136,35 +109,388 @@ func TestControlMuteUnmutedOutsideTerraform(t *testing.T) {
 	requireOps(t, f)
 }
 
-// Pins a fault. A mute builds its input from one package-level map and deletes keys from it as it goes, so once a mute
-// has been updated, a mute made after it in the same run no longer sends its control or its note. A person with two
-// mutes in one configuration meets this on the second apply. When the map is no longer shared, this test fails: change
-// it to expect the resource and the control type to be sent.
-func TestControlMuteSharesItsPropertiesBetweenMutes(t *testing.T) {
-	c := lifecycleCase{resource: "turbot_control_mute", setup: restoreControlProperties, fixtures: controlFixtures}
+// ---- the mutes of one run
+
+const (
+	lifecycleSecondControlID = "300501"
+	lifecycleControlTypeID   = "300900"
+	lifecycleSecondControlAk = "tmod:@turbot/test#/control/widgetOther"
+)
+
+// twoControlFixtures puts two controls that are not muted on the resource, and the control type of the first as an
+// object of its own, so a control type is named by its id as well as its aka.
+func twoControlFixtures(f *fakeGuardrails) {
+	controlFixtures(f)
+	f.add(map[string]interface{}{
+		"type":   map[string]interface{}{"uri": lifecycleControlTp + "Other"},
+		"state":  "ok",
+		"mute":   nil,
+		"turbot": map[string]interface{}{"id": lifecycleSecondControlID, "resourceId": lifecycleParentID, "akas": []interface{}{lifecycleSecondControlAk}},
+	})
+	f.add(map[string]interface{}{
+		"type":   map[string]interface{}{"uri": "tmod:@turbot/turbot#/resource/types/controlType"},
+		"turbot": map[string]interface{}{"id": lifecycleControlTypeID, "akas": []interface{}{lifecycleControlTp}},
+	})
+}
+
+func muteCase(fixtures func(f *fakeGuardrails)) lifecycleCase {
+	return lifecycleCase{resource: "turbot_control_mute", fixtures: fixtures}
+}
+
+// Ten mutes in one run each keep their own note, end date and states, and each sends its own request. Run with -race,
+// this is the crash the mutes had when they shared one map: concurrent map writes.
+func TestControlMuteTenInOneRun(t *testing.T) {
+	const count = 10
+	f := muteCase(controlFixtures).server(t)
+	var config strings.Builder
+	want := map[string]map[string]interface{}{}
+	for i := 0; i < count; i++ {
+		id := fmt.Sprintf("%d", 400+i)
+		f.add(map[string]interface{}{
+			"type":   map[string]interface{}{"uri": fmt.Sprintf("%s%d", lifecycleControlTp, i)},
+			"state":  "alarm",
+			"mute":   nil,
+			"turbot": map[string]interface{}{"id": id, "resourceId": lifecycleParentID},
+		})
+		input := map[string]interface{}{
+			"id": id, "note": fmt.Sprintf("note %d", i), "toTimestamp": fmt.Sprintf("%d-01-01T00:00:00.000Z", 2030+i),
+			"untilStates": []interface{}{"alarm", fmt.Sprintf("state%d", i)},
+		}
+		want[id] = input
+		fmt.Fprintf(&config, "resource \"turbot_control_mute\" \"m%d\" {\n  control_id = %q\n  note = %q\n  to_timestamp = %q\n  until_states = %s\n}\n",
+			i, id, input["note"], input["toTimestamp"], hclArg(input["untilStates"]))
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		Providers: f.providers(),
+		Steps: []resource.TestStep{{
+			Config: config.String(),
+			Check: func(*terraform.State) error {
+				calls := f.callsTo("muteControl")
+				if len(calls) != count {
+					return fmt.Errorf("%d mutes were sent, want %d", len(calls), count)
+				}
+				for _, call := range calls {
+					input, _ := call.Variables["input"].(map[string]interface{})
+					id := fmt.Sprint(input["id"])
+					if !jsonEqual(input, want[id]) {
+						return fmt.Errorf("the mute of %s sent\n%s\nwant\n%s", id, prettyJSON(input), prettyJSON(want[id]))
+					}
+					mute, _ := f.object(id)["mute"].(map[string]interface{})
+					if mute["note"] != input["note"] || mute["toTimestamp"] != input["toTimestamp"] || !jsonEqual(mute["untilStates"], input["untilStates"]) {
+						return fmt.Errorf("control %s is muted as %v, want %v", id, mute, input)
+					}
+				}
+				return nil
+			},
+		}},
+	})
+}
+
+// A mute made after another was updated, and after another was destroyed, sends everything its configuration sets.
+func TestControlMuteAfterAnotherIsUpdatedAndDestroyed(t *testing.T) {
+	c := muteCase(twoControlFixtures)
 	f := c.server(t)
 	d := c.driver(t, f)
 	first, err := d.create(map[string]interface{}{"control_id": lifecycleControlID, "note": "first"})
 	if err != nil {
 		t.Fatalf("create: %s", err)
 	}
-	if _, err := d.p.Apply(d.info, first, d.plan(first, map[string]interface{}{"control_id": lifecycleControlID, "note": "second"})); err != nil {
+	if first, err = d.p.Apply(d.info, first, d.plan(first, map[string]interface{}{"control_id": lifecycleControlID, "note": "second"})); err != nil {
 		t.Fatalf("update: %s", err)
+	}
+	if _, err = d.destroy(first); err != nil {
+		t.Fatalf("destroy: %s", err)
 	}
 	f.forget()
 
-	_, err = d.create(map[string]interface{}{"resource": lifecycleParentAka, "control_type": lifecycleControlTp, "note": "other"})
+	_, err = d.create(map[string]interface{}{
+		"resource": lifecycleParentAka, "control_type": lifecycleControlTp + "Other", "note": "other",
+		"to_timestamp": "2030-01-01T00:00:00.000Z", "until_states": []interface{}{"error"},
+	})
 
-	if err == nil {
-		t.Fatalf("the second mute sent %v and the server took it", f.input("muteControl"))
+	if err != nil {
+		t.Fatalf("the second mute: %s", err)
 	}
-	sent := f.input("muteControl")
-	if _, has := sent["resource"]; has {
-		t.Errorf("the second mute sent its resource, so the map is no longer shared: %v", sent)
+	requireInput(t, f, "muteControl", map[string]interface{}{
+		"resource": lifecycleParentAka, "controlType": lifecycleControlTp + "Other", "note": "other",
+		"toTimestamp": "2030-01-01T00:00:00.000Z", "untilStates": []interface{}{"error"},
+	})
+}
+
+// A mute by control and a mute by resource and control type work in one run, in either order, and each sends only
+// the way it names its control.
+func TestControlMuteByControlAndByTypeInEitherOrder(t *testing.T) {
+	byID := map[string]interface{}{"control_id": lifecycleControlID, "note": "by id"}
+	byType := map[string]interface{}{"resource": lifecycleParentAka, "control_type": lifecycleControlTp + "Other", "note": "by type"}
+	wantByID := map[string]interface{}{"id": lifecycleControlID, "note": "by id"}
+	wantByType := map[string]interface{}{"resource": lifecycleParentAka, "controlType": lifecycleControlTp + "Other", "note": "by type"}
+	for name, order := range map[string][]map[string]interface{}{"id then type": {byID, byType}, "type then id": {byType, byID}} {
+		order := order
+		t.Run(name, func(t *testing.T) {
+			c := muteCase(twoControlFixtures)
+			f := c.server(t)
+			d := c.driver(t, f)
+			for _, config := range order {
+				if _, err := d.create(config); err != nil {
+					t.Fatalf("create %v: %s", config, err)
+				}
+			}
+			calls := f.callsTo("muteControl")
+			if len(calls) != 2 {
+				t.Fatalf("%d mutes were sent, want 2", len(calls))
+			}
+			for i, config := range order {
+				want := wantByID
+				if config["resource"] != nil {
+					want = wantByType
+				}
+				if got := calls[i].Variables["input"]; !jsonEqual(got, want) {
+					t.Errorf("mute %d sent\n%s\nwant\n%s", i, prettyJSON(got), prettyJSON(want))
+				}
+			}
+			if !muted(f, lifecycleControlID) || !muted(f, lifecycleSecondControlID) {
+				t.Errorf("both controls must be muted")
+			}
+		})
 	}
-	if _, has := sent["controlType"]; has {
-		t.Errorf("the second mute sent its control type, so the map is no longer shared: %v", sent)
+}
+
+func muted(f *fakeGuardrails, id string) bool {
+	mute, _ := f.object(id)["mute"].(map[string]interface{})
+	return mute != nil
+}
+
+// Changing which control is muted unmutes the old one before it mutes the new one.
+func TestControlMuteChangingTheControlUnmutesTheOldOne(t *testing.T) {
+	c := muteCase(twoControlFixtures)
+	f := c.server(t)
+	config := func(id string) string {
+		return c.hcl(map[string]interface{}{"control_id": id, "note": "moved"})
 	}
+
+	resource.UnitTest(t, resource.TestCase{
+		Providers: f.providers(),
+		Steps: []resource.TestStep{
+			{Config: config(lifecycleControlID)},
+			{
+				Config:    config(lifecycleSecondControlID),
+				PreConfig: f.forget,
+				Check: func(*terraform.State) error {
+					if got := strings.Join(f.ops(), ","); got != "unmuteControl,muteControl" {
+						return fmt.Errorf("changing the control sent %s, want the old one unmuted, then the new one muted", got)
+					}
+					if muted(f, lifecycleControlID) {
+						return fmt.Errorf("the old control is still muted")
+					}
+					if !muted(f, lifecycleSecondControlID) {
+						return fmt.Errorf("the new control is not muted")
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
+// Removing the note, the end date or the states clears it, and the next plan shows no change (the harness fails an
+// apply that leaves a plan to make).
+func TestControlMuteRemovingSettingsClearsThem(t *testing.T) {
+	c := muteCase(controlFixtures)
+	f := c.server(t)
+	full := map[string]interface{}{
+		"control_id": lifecycleControlID, "note": "first", "to_timestamp": "2030-01-01T00:00:00.000Z", "until_states": []interface{}{"alarm"},
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		Providers: f.providers(),
+		Steps: []resource.TestStep{
+			{Config: c.hcl(full)},
+			{
+				Config:    c.hcl(map[string]interface{}{"control_id": lifecycleControlID}),
+				PreConfig: f.forget,
+				Check: resource.ComposeTestCheckFunc(
+					func(*terraform.State) error {
+						// The control is named by its id alone, and the note is sent empty: Guardrails keeps a note left out.
+						want := map[string]interface{}{"id": lifecycleControlID, "note": ""}
+						if got := f.input("muteControl"); !jsonEqual(got, want) {
+							return fmt.Errorf("the update sent\n%s\nwant\n%s", prettyJSON(got), prettyJSON(want))
+						}
+						mute, _ := f.object(lifecycleControlID)["mute"].(map[string]interface{})
+						if mute == nil || mute["toTimestamp"] != nil || mute["untilStates"] != nil || mute["note"] != "" {
+							return fmt.Errorf("the control is muted as %v, want no note, end date or states", mute)
+						}
+						return nil
+					},
+					resource.TestCheckResourceAttr("turbot_control_mute.test", "note", ""),
+					resource.TestCheckResourceAttr("turbot_control_mute.test", "to_timestamp", ""),
+					resource.TestCheckResourceAttr("turbot_control_mute.test", "until_states.#", "0"),
+				),
+			},
+		},
+	})
+}
+
+// A resource or a control type named by aka or by id plans no change and no replacement after an apply, a refresh and
+// an import, whichever way the configuration names it.
+func TestControlMuteSpellingOfTheTargetPlansNoChange(t *testing.T) {
+	resources := map[string]string{"aka": lifecycleParentAka, "id": lifecycleParentID}
+	types := map[string]string{"aka": lifecycleControlTp, "id": lifecycleControlTypeID}
+	for madeWith, made := range resources {
+		for plannedWith, planned := range resources {
+			for typeMade, madeType := range types {
+				for typePlanned, plannedType := range types {
+					name := fmt.Sprintf("resource %s then %s, type %s then %s", madeWith, plannedWith, typeMade, typePlanned)
+					made, planned, madeType, plannedType := made, planned, madeType, plannedType
+					t.Run(name, func(t *testing.T) {
+						c := muteCase(twoControlFixtures)
+						f := c.server(t)
+						d := c.driver(t, f)
+						config := func(resource, controlType string) map[string]interface{} {
+							return map[string]interface{}{"resource": resource, "control_type": controlType, "note": "spelled"}
+						}
+						state, err := d.create(config(made, madeType))
+						if err != nil {
+							t.Fatalf("create: %s", err)
+						}
+						refreshed, err := d.refresh(state)
+						if err != nil || refreshed == nil {
+							t.Fatalf("refresh: %v, %v", refreshed, err)
+						}
+						imported, err := d.p.ImportState(d.info, state.ID)
+						if err != nil || len(imported) != 1 {
+							t.Fatalf("import: %v, %v", imported, err)
+						}
+						afterImport, err := d.refresh(imported[0])
+						if err != nil || afterImport == nil {
+							t.Fatalf("read after import: %v, %v", afterImport, err)
+						}
+						f.forget()
+
+						for what, st := range map[string]*terraform.InstanceState{"apply": state, "refresh": refreshed, "import": afterImport} {
+							diff := d.plan(st, config(planned, plannedType))
+							if !diff.Empty() {
+								t.Errorf("planning after the %s shows %v (replaces: %v)", what, changedAttributes(diff), diff.RequiresNew())
+							}
+						}
+						requireOps(t, f)
+					})
+				}
+			}
+		}
+	}
+}
+
+// A control named by its aka is the control named by its id: no change and no replacement after an apply, a refresh
+// and an import, and another control is a replacement.
+func TestControlMuteControlNamedByAkaPlansNoChange(t *testing.T) {
+	c := muteCase(twoControlFixtures)
+	f := c.server(t)
+	d := c.driver(t, f)
+	byAka := map[string]interface{}{"control_id": lifecycleSecondControlAk, "note": "by aka"}
+	byID := map[string]interface{}{"control_id": lifecycleSecondControlID, "note": "by aka"}
+	state, err := d.create(byAka)
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	refreshed, err := d.refresh(state)
+	if err != nil || refreshed == nil {
+		t.Fatalf("refresh: %v, %v", refreshed, err)
+	}
+	imported, err := d.p.ImportState(d.info, state.ID)
+	if err != nil || len(imported) != 1 {
+		t.Fatalf("import: %v, %v", imported, err)
+	}
+	afterImport, err := d.refresh(imported[0])
+	if err != nil || afterImport == nil {
+		t.Fatalf("read after import: %v, %v", afterImport, err)
+	}
+	f.forget()
+
+	for what, st := range map[string]*terraform.InstanceState{"apply": state, "refresh": refreshed, "import": afterImport} {
+		for name, config := range map[string]map[string]interface{}{"aka": byAka, "id": byID} {
+			if diff := d.plan(st, config); !diff.Empty() {
+				t.Errorf("planning the control by its %s after the %s shows %v", name, what, changedAttributes(diff))
+			}
+		}
+	}
+	if diff := d.plan(state, with(byAka, lifecycleChange{arg: "control_id", value: lifecycleControlID})); diff == nil || !diff.RequiresNew() {
+		t.Errorf("another control must replace the mute, the plan is %v", changedAttributes(diff))
+	}
+	requireOps(t, f)
+}
+
+// A resource that is not the control's resource replaces the mute, and a control type that is not its type does.
+func TestControlMuteAnotherTargetReplacesTheMute(t *testing.T) {
+	c := muteCase(func(f *fakeGuardrails) { twoControlFixtures(f); platformFixtures(f) })
+	f := c.server(t)
+	d := c.driver(t, f)
+	config := map[string]interface{}{"resource": lifecycleParentAka, "control_type": lifecycleControlTp, "note": "n"}
+	state, err := d.create(config)
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+
+	for arg, value := range map[string]string{
+		"resource": lifecycleOtherParentAka, "control_type": lifecycleControlTp + "Other",
+	} {
+		diff := d.plan(state, with(config, lifecycleChange{arg: arg, value: value}))
+		if diff == nil || !diff.RequiresNew() {
+			t.Errorf("changing %s must replace the mute, the plan is %v", arg, changedAttributes(diff))
+		}
+	}
+}
+
+// An answer with no mute in it is an error, on a create and on an update, not a crash, and the state is not changed
+// to a mute Guardrails did not make.
+func TestControlMuteAnswerWithNoMute(t *testing.T) {
+	c := muteCase(controlFixtures)
+	f := c.server(t)
+	var noMute atomic.Bool
+	f.answerBy(func(call fakeCall) (string, bool) {
+		if call.Op == "muteControl" && noMute.Load() {
+			return `{"data":{"muteControl":{"mute":null,"state":"alarm","type":{"uri":"x"},"turbot":{"id":"` + lifecycleControlID + `","resourceId":"100"}}}}`, true
+		}
+		return "", false
+	})
+	d := c.driver(t, f)
+	config := map[string]interface{}{"control_id": lifecycleControlID, "note": "first"}
+
+	noMute.Store(true)
+	state, err := d.create(config)
+	if err == nil || !strings.Contains(err.Error(), "no mute") {
+		t.Fatalf("a create answered with no mute must fail, got %v", err)
+	}
+	if state != nil && state.ID != "" {
+		t.Errorf("the failed create left id %q in state", state.ID)
+	}
+
+	noMute.Store(false)
+	if state, err = d.create(config); err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	noMute.Store(true)
+	if _, err = d.p.Apply(d.info, state, d.plan(state, with(config, sent("note", "second")))); err == nil || !strings.Contains(err.Error(), "no mute") {
+		t.Fatalf("an update answered with no mute must fail, got %v", err)
+	}
+}
+
+// A mute names its control, by id or by resource and control type, and the apply says so before anything is sent.
+func TestControlMuteNeedsAControl(t *testing.T) {
+	c := muteCase(controlFixtures)
+	f := c.server(t)
+	d := c.driver(t, f)
+	for name, config := range map[string]map[string]interface{}{
+		"nothing":          {"note": "x"},
+		"a resource alone": {"resource": lifecycleParentAka},
+		"a type alone":     {"control_type": lifecycleControlTp},
+	} {
+		_, err := d.create(config)
+		if err == nil || !strings.Contains(err.Error(), "control_id") {
+			t.Errorf("%s: the apply must say a mute needs a control, got %v", name, err)
+		}
+	}
+	requireOps(t, f)
 }
 
 // ---- a mod
