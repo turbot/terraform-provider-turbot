@@ -45,6 +45,7 @@
       }
     ]
   },
+  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router", "autoMerge": true },
   "chores": {
     "security-audit": {
       "when": "wed week 3",
