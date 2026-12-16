@@ -37,6 +37,7 @@ var documentBuilders = map[string]func() []string{
 	"activateGrantMutation":                   one(activateGrantMutation),
 	"createGoogleDirectoryMutation":           withProperties(createGoogleDirectoryMutation, googleDirectoryProperties),
 	"createGrantMutation":                     one(createGrantMutation),
+	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGroupProfileMutation":              withProperties(createGroupProfileMutation, groupProfileProperties),
 	"createGuardrailMutation":                 one(createGuardrailMutation),
 	"createLdapDirectoryMutation":             withProperties(createLdapDirectoryMutation, ldapDirectoryProperties),
@@ -52,6 +53,7 @@ var documentBuilders = map[string]func() []string{
 	"createTypedFilterMutation":               one(createTypedFilterMutation),
 	"createWatchMutation":                     one(createWatchMutation),
 	"deactivateGrantMutation":                 one(deactivateGrantMutation),
+	"deleteExemptionMutation":                 one(deleteExemptionMutation),
 	"deleteGrantMutation":                     one(deleteGrantMutation),
 	"deleteGroupProfileMutation":              one(deleteGroupProfileMutation),
 	"deleteGuardrailMutation":                 one(deleteGuardrailMutation),
@@ -87,6 +89,7 @@ var documentBuilders = map[string]func() []string{
 			readControlQuery(ControlTypeArgument("tmod:@turbot/turbot#/control/types/controlInstalled", "178806515411691")),
 		}
 	},
+	"readExemptionQuery":                   one(readExemptionQuery),
 	"readFullResourceQuery":                one(readFullResourceQuery),
 	"readGoogleDirectoryQuery":             one(readGoogleDirectoryQuery),
 	"readGrantQuery":                       one(readGrantQuery),
@@ -108,6 +111,7 @@ var documentBuilders = map[string]func() []string{
 	"readWatchQuery":                     one(readWatchQuery),
 	"uninstallModMutation":               one(uninstallModMutation),
 	"unMuteControlMutation":              one(unMuteControlMutation),
+	"updateExemptionMutation":            one(updateExemptionMutation),
 	"updateGoogleDirectoryMutation":      withProperties(updateGoogleDirectoryMutation, googleDirectoryProperties),
 	"updateGroupProfileMutation":         withProperties(updateGroupProfileMutation, groupProfileProperties),
 	"updateGuardrailMutation":            one(updateGuardrailMutation),
@@ -255,4 +259,24 @@ func TestADocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
 	assert.Error(t, err, "the document is refused before any variables are made for it")
 	assert.Nil(t, variables)
 	assert.Contains(t, schemacheck.Check(document, map[string]interface{}{}).Error(), `Cannot query field "titel"`)
+}
+
+// The exemption documents are checked against the schema like every other: an input field it does not take, and an
+// effect it has no value for, are refused.
+func TestAnExemptionRequestTheSchemaRefusesFailsTheCheck(t *testing.T) {
+	document := createExemptionMutation()
+	valid := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "ENFORCE_IF_NEW", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b"}}
+	assert.NoError(t, schemacheck.Check(document, valid))
+
+	extra := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "CHECK", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b", "gracePeriod": "1d"}}
+	assert.Error(t, schemacheck.Check(document, extra))
+
+	wrongEffect := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "enforce if new", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b"}}
+	assert.Error(t, schemacheck.Check(document, wrongEffect))
+
+	noGuardrails := map[string]interface{}{"input": map[string]interface{}{"effect": "CHECK", "reason": "why"}}
+	assert.Error(t, schemacheck.Check(document, noGuardrails))
 }
