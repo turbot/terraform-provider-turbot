@@ -8,9 +8,9 @@ Credentials
 -----------
 Assuming you have a credentials file (default location `~/.config/turbot/credentials.yml`), the terraform provider will use the default profile credentials if no other credentials are passed.
 
-Each value (access key, secret key and workspace) is looked up on its own. A value in the provider config always wins for the argument it sets. What the config leaves out comes from the first of these that has it:
+Each value (access key, secret key and workspace) is looked up on its own. A value in the provider config always wins for the argument it sets. A profile that holds no workspace leaves the workspace to the next source. What the config leaves out comes from the first of these that has it:
  1) the profile named by `profile` in the provider config (and optionally a path to the credentials file in `credentials_file`)
- 2) environment variables (`TURBOT_ACCESS_KEY` and `TURBOT_SECRET_KEY` together, and `TURBOT_WORKSPACE`)
+ 2) environment variables (`TURBOT_ACCESS_KEY` and `TURBOT_SECRET_KEY` together, and `TURBOT_WORKSPACE`). When the provider config sets no `workspace`, the keys count as set only if `TURBOT_WORKSPACE` is set too; otherwise they are skipped and the next source is used
  3) the profile named by the `TURBOT_PROFILE` environment variable, else the default profile
 
 The credentials file is the `credentials_file` argument, else the `TURBOT_SHARED_CREDENTIALS_FILE` environment variable, else `~/.config/turbot/credentials.yml`.

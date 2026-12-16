@@ -129,7 +129,8 @@ func getCredentialsByPrecedence(config ClientConfig) (ClientCredentials, error) 
 func getKeysFromSource(config ClientConfig, blockWorkspace string) (ClientCredentials, error) {
 	needWorkspace := blockWorkspace == ""
 	if len(config.Profile) != 0 {
-		return getProfileCredentials(config, config.Profile, true, needWorkspace)
+		// a workspace the profile lacks is looked up next, by getWorkspaceFromSource
+		return getProfileCredentials(config, config.Profile, true, false)
 	}
 	env := getCredentialsFromEnv()
 	if len(env.AccessKey) != 0 && len(env.SecretKey) != 0 && (!needWorkspace || len(env.Workspace) != 0) {
@@ -138,23 +139,25 @@ func getKeysFromSource(config ClientConfig, blockWorkspace string) (ClientCreden
 	return getProfileCredentials(config, os.Getenv("TURBOT_PROFILE"), true, needWorkspace)
 }
 
-// getWorkspaceFromSource finds the workspace when the block has none and the keys came from
-// the block: the profile named in the block, else the environment, else the profile in
+// getWorkspaceFromSource finds the workspace when the block has none and the keys' source gave
+// none: the profile named in the block, if it holds one, else the environment, else the profile in
 // TURBOT_PROFILE or the default one.
 func getWorkspaceFromSource(config ClientConfig) (string, error) {
 	if len(config.Profile) != 0 {
-		profile, err := getProfileCredentials(config, config.Profile, false, true)
+		profile, err := getProfileCredentials(config, config.Profile, false, false)
 		if err != nil {
 			return "", err
 		}
-		return profile.Workspace, nil
+		if len(profile.Workspace) != 0 {
+			return profile.Workspace, nil
+		}
 	}
 	if workspace := os.Getenv("TURBOT_WORKSPACE"); len(workspace) != 0 {
 		return workspace, nil
 	}
 	profile, err := getProfileCredentials(config, os.Getenv("TURBOT_PROFILE"), false, true)
 	if err != nil {
-		return "", fmt.Errorf("no workspace: it is not set in the provider block or in TURBOT_WORKSPACE, and the profile has none: %s", err.Error())
+		return "", fmt.Errorf("no workspace: it is not set in the provider block, the profile, or TURBOT_WORKSPACE, and the default profile has none: %s", err.Error())
 	}
 	return profile.Workspace, nil
 }
@@ -274,8 +277,8 @@ func loadProfile(credentialsPath, profile string, needKeys, needWorkspace bool) 
 	if err != nil {
 		return ClientCredentials{}, fmt.Errorf("Failed to unmarshal credentials file %s: %v", credentialsPath, err)
 	}
-	credentials := credentialsMap[profile]
-	if (needKeys && (len(credentials.AccessKey) == 0 || len(credentials.SecretKey) == 0)) || (needWorkspace && len(credentials.Workspace) == 0) {
+	credentials, found := credentialsMap[profile]
+	if !found || (needKeys && (len(credentials.AccessKey) == 0 || len(credentials.SecretKey) == 0)) || (needWorkspace && len(credentials.Workspace) == 0) {
 		return ClientCredentials{}, fmt.Errorf("failed to load all credentials for profile %s from credentials file %s", profile, credentialsPath)
 	}
 

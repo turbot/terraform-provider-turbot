@@ -155,6 +155,25 @@ func TestCredentialsEachValueComesFromItsOwnSource(t *testing.T) {
 			want:   ClientCredentials{"ENV-AK", "ENV-SK", "block.example.com"},
 		},
 
+		// a profile with no workspace leaves the workspace to the next source
+		{
+			name:   "profile named in the block holds no workspace, the environment has one",
+			env:    precedenceEnv{workspace: "env.example.com"},
+			config: ClientConfig{Profile: "keysonly"},
+			want:   ClientCredentials{"KEYSONLY-AK", "KEYSONLY-SK", "env.example.com"},
+		},
+		{
+			name:   "profile named in the block holds no workspace, the default profile has one",
+			config: ClientConfig{Profile: "keysonly"},
+			want:   ClientCredentials{"KEYSONLY-AK", "KEYSONLY-SK", "default.example.com"},
+		},
+		{
+			name:   "block keys, profile named in the block holds no workspace, the environment has one",
+			env:    precedenceEnv{workspace: "env.example.com"},
+			config: ClientConfig{Profile: "keysonly", Credentials: ClientCredentials{AccessKey: "BLOCK-AK", SecretKey: "BLOCK-SK"}},
+			want:   ClientCredentials{"BLOCK-AK", "BLOCK-SK", "env.example.com"},
+		},
+
 		// keys in the block with no workspace: the keys stay, the workspace comes from the next source
 		{
 			name:   "block keys, workspace from the environment",
@@ -235,9 +254,10 @@ func TestCredentialsErrors(t *testing.T) {
 			wantErr: "failed to load all credentials for profile missing",
 		},
 		{
-			name:    "profile named in the block holds no workspace and the block has none",
+			name:    "profile named in the block holds no workspace and nothing else gives one",
+			env:     precedenceEnv{profile: "keysonly"},
 			config:  ClientConfig{Profile: "keysonly"},
-			wantErr: "failed to load all credentials for profile keysonly",
+			wantErr: "no workspace",
 		},
 		{
 			name:    "block workspace and a profile without keys",
