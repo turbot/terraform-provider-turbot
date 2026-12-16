@@ -83,7 +83,7 @@ func TestResourceUpdateAfterImport(t *testing.T) {
 	d.settled(updated, config)
 }
 
-// Metadata, in its plain or its full form, is added to a resource made without it, changed, and emptied again.
+// Metadata, in its plain or its full form, is added to a resource made without it, changed, and removed again, as keys or as the whole argument.
 func TestResourceMetadataAddedChangedRemoved(t *testing.T) {
 	for _, arg := range []string{"metadata", "full_metadata"} {
 		arg := arg
@@ -122,14 +122,24 @@ func TestResourceMetadataAddedChangedRemoved(t *testing.T) {
 				state = d.settled(state, config)
 			}
 
-			// Taking the argument out of the configuration sends no metadata, and fails nowhere.
+			// Taking the argument out of the configuration removes every key it held.
+			held := widgetConfig(map[string]interface{}{"data": base["data"], arg: `{"owner":"c","team":"y"}`})
+			f.forget()
+			if state, err = d.apply(state, held); err != nil {
+				t.Fatalf("setting %s again: %s", arg, err)
+			}
+			state = d.settled(state, held)
 			bare := widgetConfig(base)
 			f.forget()
 			if state, err = d.apply(state, bare); err != nil {
 				t.Fatalf("removing %s: %s", arg, err)
 			}
-			if input := f.input("updateResource"); input["metadata"] != nil {
-				t.Errorf("removing %s sent metadata %v", arg, input["metadata"])
+			requireInput(t, f, "updateResource", map[string]interface{}{
+				"id": state.ID, "parent": lifecycleParentID,
+				"data": map[string]interface{}{"name": "w1"}, "metadata": map[string]interface{}{"owner": nil, "team": nil},
+			})
+			if custom := f.object(state.ID)["turbot"].(map[string]interface{})["custom"]; custom != nil && len(custom.(map[string]interface{})) != 0 {
+				t.Errorf("Guardrails still holds the metadata %v", custom)
 			}
 			d.settled(state, bare)
 		})

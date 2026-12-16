@@ -220,6 +220,12 @@ func resourceTurbotResourceUpdate(d *schema.ResourceData, meta interface{}) erro
 		if err != nil {
 			return err
 		}
+	} else if removed := removedMetadataArgument(d); removed != "" {
+		// the configuration no longer has metadata: send every key it held as null, which is how Guardrails removes it
+		input["metadata"], err = buildUpdatePayloadForMetadata(d, removed)
+		if err != nil {
+			return err
+		}
 	}
 
 	input["id"] = id
@@ -370,6 +376,17 @@ func buildUpdatePayloadForData(d *schema.ResourceData, client *apiClient.Client,
 	// build data object by excluding forbidden properties from either `data` and `full_data`
 	dataMap = buildDataUpdateProperties(dataMap, excludedPropertiesInUpdate)
 	return dataMap, nil
+}
+
+// removedMetadataArgument is the metadata argument (metadata or full_metadata) the state holds and the configuration
+// no longer has, or an empty string when neither was removed.
+func removedMetadataArgument(d *schema.ResourceData) string {
+	for _, key := range []string{"metadata", "full_metadata"} {
+		if old, _ := d.GetChange(key); old.(string) != "" {
+			return key
+		}
+	}
+	return ""
 }
 
 func buildUpdatePayloadForMetadata(d *schema.ResourceData, key string) (map[string]interface{}, error) {
