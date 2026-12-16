@@ -19,3 +19,17 @@ func TestControlIdArgumentKeepsAQuoteInsideTheString(t *testing.T) {
 	assert.Equal(t, `id: "1\") { turbot { id } } other: control(id: \"2"`, argument)
 	assert.NoError(t, schemacheck.Check(readControlQuery(argument), nil))
 }
+
+func TestControlTypeArgumentNamesTheTypeAndTheResource(t *testing.T) {
+	argument := ControlTypeArgument("tmod:@turbot/turbot#/control/types/controlInstalled", "178806515411691")
+
+	assert.Equal(t, `uri: "tmod:@turbot/turbot#/control/types/controlInstalled", resourceId: "178806515411691"`, argument)
+	assert.NoError(t, schemacheck.Check(readControlQuery(argument), nil))
+}
+
+func TestControlTypeArgumentKeepsAQuoteInsideTheString(t *testing.T) {
+	argument := ControlTypeArgument(`x") { turbot { id } } other: control(uri: "y`, `1"`)
+
+	assert.Equal(t, `uri: "x\") { turbot { id } } other: control(uri: \"y", resourceId: "1\""`, argument)
+	assert.NoError(t, schemacheck.Check(readControlQuery(argument), nil))
+}

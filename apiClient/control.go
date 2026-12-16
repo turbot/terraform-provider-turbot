@@ -5,11 +5,20 @@ import (
 	"fmt"
 )
 
-// ControlIdArgument is the argument that reads the control with this id: id: "<id>". The id is written as a quoted
-// string, escaped, so a value with a quote in it stays inside the string.
+// quoted writes a value as a GraphQL string, escaped, so a value with a quote in it stays inside the string.
+func quoted(value string) string {
+	text, _ := json.Marshal(value) // a string always marshals
+	return string(text)
+}
+
+// ControlIdArgument is the argument that reads the control with this id: id: "<id>".
 func ControlIdArgument(id string) string {
-	quoted, _ := json.Marshal(id) // a string always marshals
-	return "id: " + string(quoted)
+	return "id: " + quoted(id)
+}
+
+// ControlTypeArgument is the argument that reads the control of a type on a resource: uri: "<type>", resourceId: "<id>".
+func ControlTypeArgument(uri, resourceId string) string {
+	return "uri: " + quoted(uri) + ", resourceId: " + quoted(resourceId)
 }
 
 func (client *Client) ReadControl(args string) (*Control, error) {

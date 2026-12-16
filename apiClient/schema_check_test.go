@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,7 +84,7 @@ var documentBuilders = map[string]func() []string{
 		return []string{
 			readControlQuery(ControlIdArgument("300500")),
 			// the turbot_control data source reads a control by its type and its resource
-			readControlQuery(`uri: "tmod:@turbot/turbot#/control/types/controlInstalled", resourceId: "178806515411691"`),
+			readControlQuery(ControlTypeArgument("tmod:@turbot/turbot#/control/types/controlInstalled", "178806515411691")),
 		}
 	},
 	"readFullResourceQuery":                one(readFullResourceQuery),
@@ -124,9 +125,13 @@ var documentBuilders = map[string]func() []string{
 	"validationQuery":                    func() []string { query, _ := validationQuery(); return []string{query} },
 }
 
-// documentBuilderNames is the name of each function in the source that builds a GraphQL document: one with a string in
-// it that is a query or a mutation (query Name(...) {, mutation Name(...) {), or a query written as { ... } over more
-// than one line.
+// documentLike is a string that is a GraphQL document: a query, a mutation or a subscription (query Name(...) {,
+// mutation {, query($id: ID!) {), a fragment, or a query written as { field ... }. A string that only starts with the
+// word, such as "query failed", is not one, and neither is JSON.
+var documentLike = regexp.MustCompile(`^((query|mutation|subscription)(\s+\w+)?\s*[({]|fragment\s+\w+\s+on\s|\{\s*[A-Za-z_])`)
+
+// documentBuilderNames is the name of each function, constant or variable in the source that holds a GraphQL
+// document in a string.
 func documentBuilderNames(t *testing.T, filename string, source interface{}) []string {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), filename, source, 0)
@@ -135,24 +140,29 @@ func documentBuilderNames(t *testing.T, filename string, source interface{}) []s
 	}
 	var names []string
 	for _, declaration := range file.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Body == nil {
-			continue
+		name := ""
+		switch d := declaration.(type) {
+		case *ast.FuncDecl:
+			name = d.Name.Name
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				if value, ok := spec.(*ast.ValueSpec); ok && len(value.Names) > 0 {
+					name = value.Names[0].Name
+				}
+			}
 		}
 		builds := false
-		ast.Inspect(function.Body, func(node ast.Node) bool {
+		ast.Inspect(declaration, func(node ast.Node) bool {
 			if literal, ok := node.(*ast.BasicLit); ok && literal.Kind == token.STRING {
 				text, err := strconv.Unquote(literal.Value)
-				text = strings.TrimSpace(text)
-				if err == nil && (strings.HasPrefix(text, "query ") || strings.HasPrefix(text, "mutation ") ||
-					strings.HasPrefix(text, "{") && strings.Contains(text, "\n")) {
+				if err == nil && documentLike.MatchString(strings.TrimSpace(text)) {
 					builds = true
 				}
 			}
 			return true
 		})
-		if builds {
-			names = append(names, function.Name.Name)
+		if builds && name != "" {
+			names = append(names, name)
 		}
 	}
 	return names
@@ -211,18 +221,27 @@ func TestEveryDocumentBuilderIsListed(t *testing.T) {
 	}
 }
 
-// The test above is only worth anything if it finds a query or a mutation that was added later: here is a function that
-// builds a document, unlisted, and one that builds none.
+// The test above is only worth anything if it finds a query or a mutation that was added later, however it is written:
+// these are documents, unlisted, and these are strings that are not.
 func TestADocumentBuilderAddedLaterIsFound(t *testing.T) {
 	source := "package apiClient\n" +
 		"func readThingQuery() string { return `query ReadThing($id: ID!) { thing(id: $id) { id } }` }\n" +
 		"func deleteThingMutation() string { return \"mutation DeleteThing($id: ID!) { deleteThing(id: $id) { id } }\" }\n" +
 		"func rawQuery() string { return `{\n  thing { id }\n}` }\n" +
-		"func thingFragment() string { return `thing {\n id\n}` }\n"
+		"func oneLineQuery() string { return `{ thing { id } }` }\n" +
+		"func anonymousQuery() string { return `query($id: ID!) { thing(id: $id) { id } }` }\n" +
+		"func tightMutation() string { return `mutation{ makeThing { id } }` }\n" +
+		"const constantQuery = `query ReadOther { other { id } }`\n" +
+		"var variableQuery = \"query ReadMore {\" + \"more { id } }\"\n" +
+		"func thingFragment() string { return `thing {\n id\n}` }\n" +
+		"func failure() error { return errors.New(\"query failed\") }\n" +
+		"func response() string { return `{\"data\":{\"thing\":null}}` }\n"
 	found := documentBuilderNames(t, "added.go", source)
 
-	assert.ElementsMatch(t, []string{"readThingQuery", "deleteThingMutation", "rawQuery"}, found)
-	assert.Equal(t, []string{"deleteThingMutation", "rawQuery", "readThingQuery"}, unlisted(found, documentBuilders))
+	assert.ElementsMatch(t, []string{"readThingQuery", "deleteThingMutation", "rawQuery", "oneLineQuery", "anonymousQuery",
+		"tightMutation", "constantQuery", "variableQuery"}, found)
+	assert.Equal(t, []string{"anonymousQuery", "constantQuery", "deleteThingMutation", "oneLineQuery", "rawQuery", "readThingQuery",
+		"tightMutation", "variableQuery"}, unlisted(found, documentBuilders))
 	assert.Empty(t, unlisted([]string{"createTypedFilterMutation"}, documentBuilders))
 }
 
