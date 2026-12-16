@@ -384,7 +384,7 @@ type GuardrailType {
 }
 
 type Guardrails {
-  items: [Guardrail!]!
+  items: [Guardrail]
   paging: ListPaging
 }
 
