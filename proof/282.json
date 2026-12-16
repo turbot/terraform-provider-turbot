@@ -4810,12 +4810,8 @@
     {
       "id": "failfirst",
       "result": "skipped",
-      "reason": "a dependency bump, not a bug fix: nothing fails before it; the proof is the build, vet, tests and race passing on the new tree and the six advisory-listed packages pinned at their patched versions",
       "sha": "06d249607c352a41055ca60aabe79b1677b16824",
-      "tree": "38302759bf97590c5ecd8213eefd2641698b6440",
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-16T11-19-57-437Z",
-      "startedAt": "2026-12-16T11:24:27.005Z"
+      "trimmed": true
     },
     {
       "id": "show:output",
@@ -4960,6 +4956,16 @@
       "os": "linux-arm64",
       "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-16T12-40-58-262Z",
       "startedAt": "2026-12-16T12:44:29.595Z"
+    },
+    {
+      "id": "failfirst",
+      "result": "skipped",
+      "reason": "a dependency bump, not a bug fix: nothing fails before it; the proof is the build, vet, tests and race passing on the new tree and the six advisory-listed packages pinned at their patched versions",
+      "sha": "bec61c2646f9bb2a4254b4f9ffb1ac58338c0d1c",
+      "tree": "db88a1e4512db0a3eb7d5ab9ec9e6493b408efd7",
+      "os": "linux-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-282-2026-12-16T12-40-58-262Z",
+      "startedAt": "2026-12-16T12:44:34.916Z"
     }
   ],
   "opened": {
