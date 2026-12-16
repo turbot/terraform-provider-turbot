@@ -54,7 +54,7 @@ The following arguments are supported:
 - `user_object_filter` - (Optional) The filter string that lists all users in the LDAP server.
 - `user_match_filter` - (Optional) This is overlaid on the `user_object_filter` to query for a specific user from the directory.
 - `user_search_filter` - (Optional) This is overlaid on the `user_object_filter` to query for a sublist of all users in the directory.
-- `user_search_attributes` - (Optional) This is a list of properties that will be requested from the LDAP server when requesting for a LDAP user object.
+- `user_search_attributes` - (Optional) This is a list of properties that will be requested from the LDAP server when requesting for a LDAP user object. The order of the list matters. Removing the argument, or setting it to `[]`, clears the list in Guardrails.
 - `user_canonical_name_attribute` - (Optional) The attribute in the LDAP user object which contains the Canonical Name of the user.
 - `user_email_attribute` - (Optional) The attribute in the LDAP user object which contains the user's email address.
 - `user_display_name_attribute` - (Optional) The attribute in the LDAP user object which contains the user's name which will be displayed in Turbot Guardrails.
