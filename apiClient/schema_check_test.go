@@ -35,6 +35,7 @@ func withProperties(builder func([]interface{}) string, properties []interface{}
 
 var documentBuilders = map[string]func() []string{
 	"activateGrantMutation":                   one(activateGrantMutation),
+	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGoogleDirectoryMutation":           withProperties(createGoogleDirectoryMutation, googleDirectoryProperties),
 	"createGrantMutation":                     one(createGrantMutation),
 	"createGroupProfileMutation":              withProperties(createGroupProfileMutation, groupProfileProperties),
@@ -52,6 +53,7 @@ var documentBuilders = map[string]func() []string{
 	"createTypedFilterMutation":               one(createTypedFilterMutation),
 	"createWatchMutation":                     one(createWatchMutation),
 	"deactivateGrantMutation":                 one(deactivateGrantMutation),
+	"deleteExemptionMutation":                 one(deleteExemptionMutation),
 	"deleteGrantMutation":                     one(deleteGrantMutation),
 	"deleteGroupProfileMutation":              one(deleteGroupProfileMutation),
 	"deleteGuardrailMutation":                 one(deleteGuardrailMutation),
@@ -87,6 +89,7 @@ var documentBuilders = map[string]func() []string{
 			readControlQuery(ControlTypeArgument("tmod:@turbot/turbot#/control/types/controlInstalled", "178806515411691")),
 		}
 	},
+	"readExemptionQuery":                   one(readExemptionQuery),
 	"readFullResourceQuery":                one(readFullResourceQuery),
 	"readGoogleDirectoryQuery":             one(readGoogleDirectoryQuery),
 	"readGrantQuery":                       one(readGrantQuery),
@@ -108,6 +111,7 @@ var documentBuilders = map[string]func() []string{
 	"readWatchQuery":                     one(readWatchQuery),
 	"uninstallModMutation":               one(uninstallModMutation),
 	"unMuteControlMutation":              one(unMuteControlMutation),
+	"updateExemptionMutation":            one(updateExemptionMutation),
 	"updateGoogleDirectoryMutation":      withProperties(updateGoogleDirectoryMutation, googleDirectoryProperties),
 	"updateGroupProfileMutation":         withProperties(updateGroupProfileMutation, groupProfileProperties),
 	"updateGuardrailMutation":            one(updateGuardrailMutation),
