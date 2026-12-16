@@ -2,6 +2,8 @@ module github.com/turbot/terraform-provider-turbot
 
 go 1.25.8
 
+toolchain go1.26.12
+
 require (
 	github.com/Masterminds/semver v1.5.0
 	github.com/blang/semver v3.5.1+incompatible
