@@ -40,7 +40,7 @@
         ]
       },
       {
-        "what": "what a release is built, signed and published with: the goreleaser config, whose hooks run in the release job with its signing key and token",
+        "what": "the release build's config: its hooks run in the release job, which holds the signing key and token",
         "paths": [".goreleaser.yml"]
       }
     ]
