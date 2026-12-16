@@ -140,6 +140,7 @@ func identityLifecycleCases() []lifecycleCase {
 				"user_email_attribute": "a2", "user_display_name_attribute": "a3", "user_given_name_attribute": "a4",
 				"user_family_name_attribute": "a5", "tls_server_certificate": "cert", "group_member_of_attribute": "a6",
 				"group_membership_attribute": "a7", "connectivity_test_filter": "f8", "disabled_group_filter": "f9", "tags": tags,
+				"user_search_attributes": []interface{}{"cn", "mail"},
 			},
 			createInput: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "ldap", "profileIdTemplate": "{{profile.email}}", "distinguishedName": "CN=Turbot",
@@ -150,6 +151,7 @@ func identityLifecycleCases() []lifecycleCase {
 				"userEmailAttribute": "a2", "userDisplayNameAttribute": "a3", "userGivenNameAttribute": "a4",
 				"userFamilyNameAttribute": "a5", "tlsServerCertificate": "cert", "groupMemberOfAttribute": "a6",
 				"groupMembershipAttribute": "a7", "connectivityTestFilter": "f8", "disabledGroupFilter": "f9", "tags": tags, "status": "NEW",
+				"userSearchAttributes": []interface{}{"cn", "mail"},
 			},
 			changes: []lifecycleChange{
 				sent("title", "ldap 2"), sent("description", "d2"), sent("url", "ldaps://ldap2.example.com"), sent("base", "dc=example,dc=org"),
@@ -160,6 +162,8 @@ func identityLifecycleCases() []lifecycleCase {
 				sent("user_given_name_attribute", "b4"), sent("user_family_name_attribute", "b5"), sent("tls_server_certificate", "cert2"),
 				sent("group_member_of_attribute", "b6"), sent("group_membership_attribute", "b7"), sent("connectivity_test_filter", "g8"),
 				sent("disabled_group_filter", "g9"), sent("tags", map[string]interface{}{"team": "ops"}), sent("tls_enabled", true),
+				// A new list, in another order.
+				sent("user_search_attributes", []interface{}{"uid", "mail", "cn"}),
 				// profile_id_template and group_profile_id_template are left out of an update, and so is a Boolean set to false:
 				// the update sends only the arguments that hold a value, and false holds none.
 				unsent("reject_unauthorized", false), unsent("profile_id_template", "{{profile.username}}"),
@@ -172,13 +176,10 @@ func identityLifecycleCases() []lifecycleCase {
 				"userMatchFilter": "g7", "userCanonicalNameAttribute": "b1", "userEmailAttribute": "b2", "userDisplayNameAttribute": "b3",
 				"userGivenNameAttribute": "b4", "userFamilyNameAttribute": "b5", "tlsServerCertificate": "cert2",
 				"groupMemberOfAttribute": "b6", "groupMembershipAttribute": "b7", "connectivityTestFilter": "g8", "disabledGroupFilter": "g9",
-				"tags": map[string]interface{}{"team": "ops"}, "tlsEnabled": true,
+				"tags": map[string]interface{}{"team": "ops"}, "tlsEnabled": true, "userSearchAttributes": []interface{}{"uid", "mail", "cn"},
 			},
 			secrets: map[string]string{"password": "ldap-password-value"},
 			notRead: []string{"password"},
-			skip: map[string]string{
-				"user_search_attributes": "a list in the configuration and in Guardrails, but the client reads it into a string",
-			},
 		},
 		{
 			resource: "turbot_saml_directory",

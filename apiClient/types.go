@@ -475,7 +475,7 @@ type LdapDirectory struct {
 	DisabledUserFilter          string
 	UserMatchFilter             string
 	UserSearchFilter            string
-	UserSearchAttributes        string
+	UserSearchAttributes        []string
 	GroupObjectFilter           string
 	GroupSearchFilter           string
 	GroupSyncFilter             string

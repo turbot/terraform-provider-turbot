@@ -64,9 +64,6 @@ type lifecycleCase struct {
 	deleteKey string
 	// read is the root field of the read, which the error test makes fail. It is resource unless the case says.
 	read string
-	// loseStateOnFailedUpdate is set for a resource whose update clears the id when the server refuses it, so a failed
-	// update drops the object from state. The test pins that, and the pull request that adds it reports it as a fault.
-	loseStateOnFailedUpdate bool
 	// secrets are the sensitive arguments and their configured values.
 	secrets map[string]string
 	// notRead are the arguments an import cannot bring back: Guardrails never returns them, or the provider does not
@@ -590,8 +587,8 @@ func TestLifecycleServerErrors(t *testing.T) {
 					if f.object(state.ID) == nil {
 						t.Errorf("a failed update lost the object")
 					}
-					if kept := after != nil && after.ID != ""; kept == c.loseStateOnFailedUpdate {
-						t.Errorf("after a failed update the resource is in state: %v, want %v", kept, !c.loseStateOnFailedUpdate)
+					if after == nil || after.ID == "" {
+						t.Errorf("a failed update dropped the resource from state, though the object is still on the server")
 					}
 				})
 			}

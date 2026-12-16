@@ -79,13 +79,11 @@ func resourceTurbotFolderCreate(d *schema.ResourceData, meta interface{}) error 
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(folder.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-
-	// assign the id
+	// assign the id first: the folder exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(folder.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(folder.Turbot.ParentId, "parent_akas", d, meta)
+
 	// set FolderProperties the way we get in Read query
 	d.Set("parent", folder.Parent)
 	d.Set("title", folder.Title)

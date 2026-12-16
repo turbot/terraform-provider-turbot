@@ -54,6 +54,8 @@ func resourceTurbotPolicyPack() *schema.Resource {
 			"filter": {
 				Type:     schema.TypeString,
 				Optional: true,
+				// Still sent when set, so a configuration that has it keeps working.
+				Deprecated: "filter is not supported for policy packs and will be removed in a later version. Use turbot_policy_pack_attachment to attach a policy pack to a resource.",
 			},
 			"tags": {
 				Type:     schema.TypeMap,
@@ -90,7 +92,7 @@ func resourceTurbotPolicyPackCreate(d *schema.ResourceData, meta interface{}) er
 	// assign the id
 	d.SetId(policyPack.Turbot.Id)
 	// TODO Remove Read call once schema changes are In.
-	return resourceTurbotPolicyPackRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotPolicyPackRead)
 }
 
 func resourceTurbotPolicyPackUpdate(d *schema.ResourceData, meta interface{}) error {
