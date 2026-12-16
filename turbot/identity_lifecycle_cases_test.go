@@ -42,8 +42,19 @@ func unsent(arg string, value interface{}) lifecycleChange {
 	return lifecycleChange{arg: arg, value: value, notSent: true}
 }
 
+// mergedTags is a change of tags that Guardrails merges: the new ones are sent, and a key the configuration dropped is
+// sent as null, which is how Guardrails removes it.
+func mergedTags(dropped string, now map[string]interface{}) lifecycleChange {
+	want := map[string]interface{}{dropped: nil}
+	for key, value := range now {
+		want[key] = value
+	}
+	return lifecycleChange{arg: "tags", value: now, sent: "tags", want: want}
+}
+
 func identityLifecycleCases() []lifecycleCase {
 	tags := map[string]interface{}{"team": "iam"}
+	moreTags := map[string]interface{}{"env": "prod"}
 	return []lifecycleCase{
 		{
 			resource: "turbot_profile",
@@ -91,11 +102,13 @@ func identityLifecycleCases() []lifecycleCase {
 				"tags": tags, "status": "ACTIVE",
 			},
 			changes: []lifecycleChange{
-				sent("title", "dir2"), sent("description", "d2"),
-				// profile_id_template and tags are left out of an update.
-				unsent("profile_id_template", "{{profile.username}}"), unsent("tags", map[string]interface{}{"team": "ops"}),
+				sent("title", "dir2"), sent("description", "d2"), mergedTags("team", moreTags),
 			},
-			updateInput: map[string]interface{}{"parent": lifecycleParentID, "title": "dir2", "description": "d2"},
+			updateInput: map[string]interface{}{
+				"parent": lifecycleParentID, "title": "dir2", "description": "d2", "tags": map[string]interface{}{"team": nil, "env": "prod"},
+			},
+			// Guardrails has no field to update the profile id template with.
+			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}"},
 		},
 		{
 			resource: "turbot_google_directory",
@@ -112,13 +125,14 @@ func identityLifecycleCases() []lifecycleCase {
 				sent("title", "google 2"), sent("description", "d2"), sent("client_id", "client2.apps.example.com"),
 				sent("client_secret", "google-secret-two"),
 				{arg: "hosted_name", value: "example.org", sent: "hostedDomain", want: "example.org"},
-				// profile_id_template and tags are left out of an update.
-				unsent("profile_id_template", "profileusername"), unsent("tags", map[string]interface{}{"team": "ops"}),
+				mergedTags("team", moreTags),
 			},
 			updateInput: map[string]interface{}{
 				"parent": lifecycleParentID, "title": "google 2", "clientId": "client2.apps.example.com", "clientSecret": "google-secret-two",
-				"description": "d2", "hostedDomain": "example.org",
+				"description": "d2", "hostedDomain": "example.org", "tags": map[string]interface{}{"team": nil, "env": "prod"},
 			},
+			// Guardrails has no field to update the profile id template with.
+			refused: map[string]interface{}{"profile_id_template": "profileusername"},
 			replace: map[string]interface{}{"pgp_key": "keybase:someone"},
 			secrets: map[string]string{"client_secret": "google-secret-value"},
 			notRead: []string{"client_secret"},
@@ -159,11 +173,9 @@ func identityLifecycleCases() []lifecycleCase {
 				sent("user_canonical_name_attribute", "b1"), sent("user_email_attribute", "b2"), sent("user_display_name_attribute", "b3"),
 				sent("user_given_name_attribute", "b4"), sent("user_family_name_attribute", "b5"), sent("tls_server_certificate", "cert2"),
 				sent("group_member_of_attribute", "b6"), sent("group_membership_attribute", "b7"), sent("connectivity_test_filter", "g8"),
-				sent("disabled_group_filter", "g9"), sent("tags", map[string]interface{}{"team": "ops"}), sent("tls_enabled", true),
-				// profile_id_template and group_profile_id_template are left out of an update, and so is a Boolean set to false:
-				// the update sends only the arguments that hold a value, and false holds none.
-				unsent("reject_unauthorized", false), unsent("profile_id_template", "{{profile.username}}"),
-				unsent("group_profile_id_template", "{{group.name}}"),
+				sent("disabled_group_filter", "g9"), mergedTags("team", moreTags), sent("tls_enabled", true),
+				// A Boolean set to false reaches Guardrails, and so does true again.
+				sent("reject_unauthorized", false), sent("tls_enabled", false), sent("tls_enabled", true), sent("reject_unauthorized", true),
 			},
 			updateInput: map[string]interface{}{
 				"title": "ldap 2", "description": "d2", "url": "ldaps://ldap2.example.com", "base": "dc=example,dc=org",
@@ -172,7 +184,11 @@ func identityLifecycleCases() []lifecycleCase {
 				"userMatchFilter": "g7", "userCanonicalNameAttribute": "b1", "userEmailAttribute": "b2", "userDisplayNameAttribute": "b3",
 				"userGivenNameAttribute": "b4", "userFamilyNameAttribute": "b5", "tlsServerCertificate": "cert2",
 				"groupMemberOfAttribute": "b6", "groupMembershipAttribute": "b7", "connectivityTestFilter": "g8", "disabledGroupFilter": "g9",
-				"tags": map[string]interface{}{"team": "ops"}, "tlsEnabled": true,
+				"tags": moreTags, "tlsEnabled": true, "rejectUnauthorized": true,
+			},
+			// Guardrails has no field to update the parent, the profile id template or the group profile id template with.
+			refused: map[string]interface{}{
+				"parent": lifecycleOtherParentAka, "profile_id_template": "{{profile.username}}", "group_profile_id_template": "{{group.name}}",
 			},
 			secrets: map[string]string{"password": "ldap-password-value"},
 			notRead: []string{"password"},
@@ -201,18 +217,22 @@ func identityLifecycleCases() []lifecycleCase {
 				sent("issuer", "https://idp2.example.com"), sent("name_id_format", "EMAIL"),
 				{arg: "sign_requests", value: "false", sent: "signRequests", want: false},
 				sent("signature_algorithm", "SHA512"), sent("signature_private_key", "saml-key-two"), sent("profile_groups_attribute", "groups2"),
-				sent("group_filter", "g2"),
-				// profile_id_template and tags are left out of an update, and so is a Boolean set to false.
-				unsent("profile_id_template", "{{profile.username}}"), unsent("tags", map[string]interface{}{"team": "ops"}),
-				unsent("allow_group_syncing", false), unsent("allow_idp_initiated_sso", false),
-				// pool_id is deprecated: a change to it plans an update, and Guardrails has no such input to send it to.
-				unsent("pool_id", "pool-2"),
+				sent("group_filter", "g2"), mergedTags("team", moreTags),
+				// A Boolean set to false reaches Guardrails, and so does true again.
+				sent("allow_group_syncing", false), sent("allow_idp_initiated_sso", false),
+				sent("allow_group_syncing", true), sent("allow_idp_initiated_sso", true),
+				// pool_id is deprecated: a change to it plans an update, and Guardrails has no such input to send it to. It is
+				// never read back, so the state keeps the new value and the plan settles.
+				{arg: "pool_id", value: "pool-2", notSent: true, settles: true},
 			},
 			updateInput: map[string]interface{}{
 				"parent": lifecycleParentID, "title": "saml 2", "description": "d2", "status": "ACTIVE", "entryPoint": "https://idp2.example.com/sso",
 				"certificate": "CERT2", "issuer": "https://idp2.example.com", "nameIdFormat": "EMAIL", "signRequests": false,
 				"signatureAlgorithm": "SHA512", "signaturePrivateKey": "saml-key-two", "profileGroupsAttribute": "groups2", "groupFilter": "g2",
+				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "tags": moreTags,
 			},
+			// Guardrails has no field to update the profile id template with.
+			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}"},
 			secrets: map[string]string{"signature_private_key": "saml-key-value"},
 			// issuer is sent and stored, but a read does not set it. pool_id is set in the configuration and never sent.
 			notRead: []string{"signature_private_key", "issuer", "pool_id"},
@@ -232,13 +252,13 @@ func identityLifecycleCases() []lifecycleCase {
 				"description": "d", "tags": tags, "status": "ACTIVE",
 			},
 			changes: []lifecycleChange{
-				sent("title", "turbot 2"), sent("description", "d2"), sent("tags", map[string]interface{}{"team": "ops"}),
-				// profile_id_template and server are left out of an update.
-				unsent("profile_id_template", "{{profile.username}}"), unsent("server", "https://turbot2.example.com"),
+				sent("title", "turbot 2"), sent("description", "d2"), mergedTags("team", moreTags),
 			},
 			updateInput: map[string]interface{}{
-				"parent": lifecycleParentID, "title": "turbot 2", "description": "d2", "status": "ACTIVE", "tags": map[string]interface{}{"team": "ops"},
+				"parent": lifecycleParentID, "title": "turbot 2", "description": "d2", "status": "ACTIVE", "tags": map[string]interface{}{"team": nil, "env": "prod"},
 			},
+			// Guardrails has no field to update the profile id template or the server with.
+			refused: map[string]interface{}{"profile_id_template": "{{profile.username}}", "server": "https://turbot2.example.com"},
 		},
 		{
 			resource: "turbot_local_directory_user",

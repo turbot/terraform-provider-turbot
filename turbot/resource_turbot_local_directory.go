@@ -24,6 +24,8 @@ func resourceTurbotLocalDirectory() *schema.Resource {
 		Update: resourceTurbotLocalDirectoryUpdate,
 		Delete: resourceTurbotLocalDirectoryDelete,
 		Exists: resourceTurbotLocalDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: refuseChangeInPlace("local directory", "profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotLocalDirectoryImport,
 		},
@@ -136,6 +138,7 @@ func resourceTurbotLocalDirectoryUpdate(d *schema.ResourceData, meta interface{}
 
 	// build mutation payload
 	input := mapFromResourceData(d, getLocalDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 	// do update
 	localDirectory, err := client.UpdateLocalDirectory(input)

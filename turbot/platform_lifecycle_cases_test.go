@@ -119,6 +119,8 @@ func platformLifecycleCases() []lifecycleCase {
 				sent("title", "sf 2"), sent("description", "d2"), sent("filter", "title:b"), sent("akas", moreAkas),
 			},
 			updateInput: map[string]interface{}{"title": "sf 2", "description": "d2", "filter": "title:b", "akas": moreAkas},
+			// Guardrails has no field to update the parent with.
+			refused: map[string]interface{}{"parent": lifecycleOtherParentAka},
 		},
 		{
 			resource: "turbot_policy_pack",
@@ -135,6 +137,8 @@ func platformLifecycleCases() []lifecycleCase {
 			updateInput: map[string]interface{}{
 				"title": "pack 2", "description": "d2", "filter": "title:b", "tags": moreTags, "akas": moreAkas,
 			},
+			// Guardrails has no field to update the parent with.
+			refused: map[string]interface{}{"parent": lifecycleOtherParentAka},
 		},
 		{
 			resource: "turbot_typed_filter", read: "typedFilter",
@@ -167,14 +171,15 @@ func platformLifecycleCases() []lifecycleCase {
 			},
 			changes: []lifecycleChange{
 				sent("action", "tmod:@turbot/test#/action/types/page"), sent("filters", []interface{}{"title:a", "title:b"}), sent("favorite", "fav-1"),
-				// description and handler are Optional and Computed, so a change plans an update. The update sends neither, and
-				// the next read brings back what Guardrails holds, so the plan never settles.
-				unsent("description", "set in the configuration"), unsent("handler", map[string]interface{}{"action": "tmod:@turbot/test#/action/types/other"}),
 			},
 			updateInput: map[string]interface{}{
 				"action": "tmod:@turbot/test#/action/types/page", "filters": []interface{}{"title:a", "title:b"}, "favorite": "fav-1",
 			},
 			replace: map[string]interface{}{"resource": lifecycleOtherParentID},
+			skip: map[string]string{
+				"description": "deprecated, and ignored: TestWatchIgnoresDeprecatedArguments",
+				"handler":     "deprecated, and ignored: TestWatchIgnoresDeprecatedArguments",
+			},
 		},
 		{
 			resource: "turbot_policy_setting", read: "policySetting", loseStateOnFailedUpdate: true,

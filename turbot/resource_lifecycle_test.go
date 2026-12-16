@@ -39,6 +39,9 @@ type lifecycleChange struct {
 	// provider sends none of it, and the next read brings back the old value, so the plan never settles. The test
 	// pins that, and the pull request that adds it reports it as a fault.
 	notSent bool
+	// settles is set with notSent when the plan still settles, because the argument is never read back: the state
+	// keeps what the configuration says.
+	settles bool
 	// also is a write the update sends before its own, and alsoInput the whole input it must carry, with the id the
 	// server gave the object (the file moves to its new parent with updateResource, then puts its content).
 	also      string
@@ -59,6 +62,9 @@ type lifecycleCase struct {
 	updateInput map[string]interface{}
 	// replace names the arguments whose change plans a replacement.
 	replace map[string]interface{}
+	// refused names the arguments Guardrails cannot update, with a new value for each: planning a change to one of an
+	// existing resource is an error that names it, and nothing is replaced. Creating and importing take them as ever.
+	refused map[string]interface{}
 	// deleteKey is the key that names the object in the delete: id, or activation. A delete with no input variable
 	// (deleteSmartFolder(input: {id: $id})) carries it as a variable of its own.
 	deleteKey string
@@ -338,7 +344,7 @@ func TestLifecycleWholeLife(t *testing.T) {
 					args = with(args, change)
 					steps = append(steps, resource.TestStep{
 						Config:             c.hcl(args),
-						ExpectNonEmptyPlan: change.notSent,
+						ExpectNonEmptyPlan: change.notSent && !change.settles,
 						PreConfig:          f.forget,
 						Check: func(*terraform.State) error {
 							want := []string{c.update}
@@ -469,6 +475,66 @@ func TestLifecycleReplacement(t *testing.T) {
 			}
 			if diff := d.plan(state, c.config); !diff.Empty() {
 				t.Errorf("planning the configuration that made the resource must show no change, got %v", changedAttributes(diff))
+			}
+		})
+	}
+}
+
+// planError is the error planning a configuration gives, or nil when it plans.
+func (d *lifecycleDriver) planError(state *terraform.InstanceState, args map[string]interface{}) error {
+	d.t.Helper()
+	_, err := d.p.Diff(d.info, state, terraform.NewResourceConfigRaw(args))
+	return err
+}
+
+// An argument Guardrails cannot update is refused at plan time, by name, with the old and the new value, and the plan
+// replaces nothing. The same value on a resource that does not exist yet plans a create, and the plan of the
+// configuration that made the resource is not refused.
+func TestLifecycleRefusesWhatGuardrailsCannotUpdate(t *testing.T) {
+	for _, c := range lifecycleCases() {
+		c := c
+		if len(c.refused) == 0 {
+			continue
+		}
+		t.Run(c.resource, func(t *testing.T) {
+			f, d, state := c.created(t)
+			args := make([]string, 0, len(c.refused))
+			for arg := range c.refused {
+				args = append(args, arg)
+			}
+			sort.Strings(args)
+			for _, arg := range args {
+				changed := with(c.config, lifecycleChange{arg: arg, value: c.refused[arg]})
+
+				err := d.planError(state, changed)
+
+				if err == nil {
+					t.Errorf("changing %s must be refused at plan time, and it planned", arg)
+					continue
+				}
+				for _, want := range []string{arg + " cannot be changed", fmt.Sprintf("%q", state.Attributes[arg]), fmt.Sprintf("%q", c.refused[arg])} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("the refusal of %s is %q, which lacks %s", arg, err, want)
+					}
+				}
+				if !strings.Contains(err.Error(), "replacing it deletes it") {
+					t.Errorf("the refusal of %s must say that nothing is replaced: %q", arg, err)
+				}
+				if diff := d.plan(nil, changed); diff.Empty() {
+					t.Errorf("a new resource with %s changed must plan a create, got %v", arg, changedAttributes(diff))
+				}
+			}
+			// Each refused argument is refused alone: the others, in place, still plan.
+			if err := d.planError(state, c.config); err != nil {
+				t.Errorf("planning the configuration that made the resource: %s", err)
+			}
+			for _, change := range c.changes {
+				if err := d.planError(state, with(c.config, change)); err != nil {
+					t.Errorf("changing %s must plan in place: %s", change.arg, err)
+				}
+			}
+			if got := f.ops(); len(got) != 0 {
+				t.Errorf("planning wrote %v", got)
 			}
 		})
 	}
@@ -699,6 +765,9 @@ func TestLifecycleCasesCoverEveryArgument(t *testing.T) {
 				named[change.arg] = true
 			}
 			for arg := range c.replace {
+				named[arg] = true
+			}
+			for arg := range c.refused {
 				named[arg] = true
 			}
 			for arg, reason := range c.skip {

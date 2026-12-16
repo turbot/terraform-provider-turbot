@@ -56,6 +56,9 @@ func resourceTurbotLdapDirectory() *schema.Resource {
 		Update: resourceTurbotLdapDirectoryUpdate,
 		Delete: resourceTurbotLdapDirectoryDelete,
 		Exists: resourceTurbotLdapDirectoryExists,
+		// Guardrails has no field to update the parent, the profile id template or the group profile id template of a
+		// directory with.
+		CustomizeDiff: refuseChangeInPlace("LDAP directory", "parent", "profile_id_template", "group_profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotLdapDirectoryImport,
 		},
@@ -300,6 +303,8 @@ func resourceTurbotLdapDirectoryUpdate(d *schema.ResourceData, meta interface{})
 
 	// build mutation payload
 	input := mapFromResourceData(d, getLdapDirectoryUpdateProperties())
+	setBooleans(d, input, "tls_enabled", "reject_unauthorized")
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 	// do update
 	ldapDirectory, err := client.UpdateLdapDirectory(input)

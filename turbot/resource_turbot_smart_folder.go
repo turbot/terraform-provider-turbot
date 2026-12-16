@@ -22,6 +22,8 @@ func resourceTurbotSmartFolder() *schema.Resource {
 		Update: resourceTurbotSmartFolderUpdate,
 		Delete: resourceTurbotSmartFolderDelete,
 		Exists: resourceTurbotSmartFolderExists,
+		// Guardrails has no field to update the parent of a smart folder with.
+		CustomizeDiff: refuseChangeInPlace("smart folder", "parent"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotSmartFolderImport,
 		},

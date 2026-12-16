@@ -30,6 +30,8 @@ func resourceGoogleDirectory() *schema.Resource {
 		Update: resourceTurbotGoogleDirectoryUpdate,
 		Delete: resourceTurbotGoogleDirectoryDelete,
 		Exists: resourceTurbotGoogleDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: refuseChangeInPlace("Google directory", "profile_id_template"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotGoogleDirectoryImport,
 		},
@@ -181,6 +183,7 @@ func resourceTurbotGoogleDirectoryUpdate(d *schema.ResourceData, meta interface{
 
 	// build mutation payload
 	input := mapFromResourceData(d, getGoogleDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 	// do update
 	turbotMetadata, err := client.UpdateGoogleDirectory(input)

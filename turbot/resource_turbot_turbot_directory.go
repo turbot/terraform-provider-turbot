@@ -22,6 +22,8 @@ func resourceTurbotTurbotDirectory() *schema.Resource {
 		Update: resourceTurbotTurbotDirectoryUpdate,
 		Delete: resourceTurbotTurbotDirectoryDelete,
 		Exists: resourceTurbotTurbotDirectoryExists,
+		// Guardrails has no field to update the profile id template or the server of a directory with.
+		CustomizeDiff: refuseChangeInPlace("Turbot directory", "profile_id_template", "server"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotTurbotDirectoryImport,
 		},
@@ -132,6 +134,7 @@ func resourceTurbotTurbotDirectoryUpdate(d *schema.ResourceData, meta interface{
 	client := meta.(*apiClient.Client)
 	// build mutation payload
 	input := mapFromResourceData(d, getTurbotDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 
 	// do update
