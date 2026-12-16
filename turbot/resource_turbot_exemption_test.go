@@ -342,7 +342,6 @@ func TestExemptionIsRefusedAtPlan(t *testing.T) {
 		"guardrails left out":                  {strings.Replace(testExemptionBase, `guardrails      = ["guardrail-2", "guardrail-1"]`, `title = "x"`, 1), "To remove the exemption, destroy it."},
 		"a blank reason":                       {strings.Replace(testExemptionBase, testExemptionReason, " ", 1), "reason cannot be blank"},
 		"an expiry that is no date":            {strings.Replace(testExemptionBase, "2027-03-31", "next week", 1), "expires must be an ISO 8601 date"},
-		"an expiry with no zone":               {strings.Replace(testExemptionBase, "2027-03-31", "2027-03-31T10:00:00", 1), "with its time zone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := newFakeExemptionServer()
@@ -695,6 +694,9 @@ func TestExemptionExpiryIsComparedAsAnInstant(t *testing.T) {
 	}{
 		{"2027-03-31", "2027-03-31T00:00:00.000Z", true},
 		{"2027-03-31T12:00:00+02:00", "2027-03-31T10:00:00.000Z", true},
+		{"2027-03-31T10:00:00", "2027-03-31T10:00:00.000Z", true},
+		{"2027-03-31T12:00:00+02:00", "2027-03-31T10:00:00", true},
+		{"2027-03-31T10:00:00", "2027-03-31T11:00:00.000Z", false},
 		{"2027-03-31", "2027-03-31T00:00:01.000Z", false},
 		{"2027-03-31", "2027-04-01", false},
 		{"next week", "next week", true},

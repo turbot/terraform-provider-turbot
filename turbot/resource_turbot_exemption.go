@@ -110,17 +110,19 @@ func validateExemptionReason(value interface{}, key string) ([]string, []error) 
 }
 
 // parseExemptionExpiry reads an ISO 8601 date (midnight UTC, as the server stores it) or a date and
-// time with its time zone. A time with no zone is refused: the provider cannot know which instant it
-// means.
+// time. A time with no zone is read as UTC.
 func parseExemptionExpiry(text string) (time.Time, error) {
 	text = strings.TrimSpace(text)
 	if instant, err := time.Parse(time.RFC3339Nano, text); err == nil {
 		return instant, nil
 	}
+	if instant, err := time.Parse("2006-01-02T15:04:05.999999999", text); err == nil {
+		return instant, nil
+	}
 	if day, err := time.Parse("2006-01-02", text); err == nil {
 		return day, nil
 	}
-	return time.Time{}, fmt.Errorf("must be an ISO 8601 date, such as 2027-03-31, or a date and time with its time zone, such as 2027-03-31T17:00:00Z, got %q", text)
+	return time.Time{}, fmt.Errorf("must be an ISO 8601 date, such as 2027-03-31, or a date and time, such as 2027-03-31T17:00:00Z, got %q", text)
 }
 
 func validateExemptionExpires(value interface{}, key string) ([]string, []error) {

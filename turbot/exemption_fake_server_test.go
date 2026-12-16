@@ -90,8 +90,10 @@ var fakeExemptionEffects = map[string]string{"CHECK": "check", "MUTE": "mute", "
 func fakeExpiry(text string) (string, error) {
 	instant, err := time.Parse(time.RFC3339Nano, text)
 	if err != nil {
-		if instant, err = time.Parse("2006-01-02", text); err != nil {
-			return "", fmt.Errorf("Invalid expires: %s", text)
+		if instant, err = time.Parse("2006-01-02T15:04:05.999999999", text); err != nil {
+			if instant, err = time.Parse("2006-01-02", text); err != nil {
+				return "", fmt.Errorf("Invalid expires: %s", text)
+			}
 		}
 	}
 	return instant.UTC().Format("2006-01-02T15:04:05.000Z"), nil
