@@ -114,6 +114,7 @@ func TestControlMuteUnmutedOutsideTerraform(t *testing.T) {
 const (
 	lifecycleSecondControlID = "300501"
 	lifecycleControlTypeID   = "300900"
+	lifecycleSecondControlAk = "tmod:@turbot/test#/control/widgetOther"
 )
 
 // twoControlFixtures puts two controls that are not muted on the resource, and the control type of the first as an
@@ -124,7 +125,7 @@ func twoControlFixtures(f *fakeGuardrails) {
 		"type":   map[string]interface{}{"uri": lifecycleControlTp + "Other"},
 		"state":  "ok",
 		"mute":   nil,
-		"turbot": map[string]interface{}{"id": lifecycleSecondControlID, "resourceId": lifecycleParentID},
+		"turbot": map[string]interface{}{"id": lifecycleSecondControlID, "resourceId": lifecycleParentID, "akas": []interface{}{lifecycleSecondControlAk}},
 	})
 	f.add(map[string]interface{}{
 		"type":   map[string]interface{}{"uri": "tmod:@turbot/turbot#/resource/types/controlType"},
@@ -378,6 +379,45 @@ func TestControlMuteSpellingOfTheTargetPlansNoChange(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A control named by its aka is the control named by its id: no change and no replacement after an apply, a refresh
+// and an import, and another control is a replacement.
+func TestControlMuteControlNamedByAkaPlansNoChange(t *testing.T) {
+	c := muteCase(twoControlFixtures)
+	f := c.server(t)
+	d := c.driver(t, f)
+	byAka := map[string]interface{}{"control_id": lifecycleSecondControlAk, "note": "by aka"}
+	byID := map[string]interface{}{"control_id": lifecycleSecondControlID, "note": "by aka"}
+	state, err := d.create(byAka)
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	refreshed, err := d.refresh(state)
+	if err != nil || refreshed == nil {
+		t.Fatalf("refresh: %v, %v", refreshed, err)
+	}
+	imported, err := d.p.ImportState(d.info, state.ID)
+	if err != nil || len(imported) != 1 {
+		t.Fatalf("import: %v, %v", imported, err)
+	}
+	afterImport, err := d.refresh(imported[0])
+	if err != nil || afterImport == nil {
+		t.Fatalf("read after import: %v, %v", afterImport, err)
+	}
+	f.forget()
+
+	for what, st := range map[string]*terraform.InstanceState{"apply": state, "refresh": refreshed, "import": afterImport} {
+		for name, config := range map[string]map[string]interface{}{"aka": byAka, "id": byID} {
+			if diff := d.plan(st, config); !diff.Empty() {
+				t.Errorf("planning the control by its %s after the %s shows %v", name, what, changedAttributes(diff))
+			}
+		}
+	}
+	if diff := d.plan(state, with(byAka, lifecycleChange{arg: "control_id", value: lifecycleControlID})); diff == nil || !diff.RequiresNew() {
+		t.Errorf("another control must replace the mute, the plan is %v", changedAttributes(diff))
+	}
+	requireOps(t, f)
 }
 
 // A resource that is not the control's resource replaces the mute, and a control type that is not its type does.
