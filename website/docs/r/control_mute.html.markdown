@@ -41,12 +41,12 @@ resource "turbot_control_mute" "mute_bucket_tags" {
 
 The following arguments are supported:
 
-- `control_id` - (Optional) The `id` or `aka` of the control to mute. **Note:** Either `control_id` or the combination of `control_type` and `resource` must be provided.
-- `control_type` - (Optional) The `id` or `aka` of the control type to be muted. Must be used in combination with `resource` if `control_id` is not provided.
-- `note` - (Optional) A `note` explaining the reason for muting the control.
-- `resource` - (Optional) The `id` or `aka` of the resource where the control is available. Must be used in combination with `control_type` if `control_id` is not provided.
-- `to_timestamp` - (Optional) A timestamp, in ISO8601 format specifying when the mute should end.
-- `until_states` - (Optional) A list of control states where the mute will not apply.
+- `control_id` - (Optional) The `id` or `aka` of the control to mute. **Note:** Either `control_id` or the combination of `control_type` and `resource` must be provided. If `control_id` is set, it is the only one of the three sent to Guardrails. Changing it replaces the mute: the old control is unmuted and the new one muted.
+- `control_type` - (Optional) The `id` or `aka` of the control type to be muted. Must be used in combination with `resource` if `control_id` is not provided. Changing it to another control type replaces the mute.
+- `note` - (Optional) A `note` explaining the reason for muting the control. Removing it clears the note.
+- `resource` - (Optional) The `id` or `aka` of the resource where the control is available. Must be used in combination with `control_type` if `control_id` is not provided. Changing it to another resource replaces the mute. The `id` and the `aka` of the same resource are the same value: switching between them is not a change.
+- `to_timestamp` - (Optional) A timestamp, in ISO8601 format specifying when the mute should end. Removing it makes the mute last until it is removed.
+- `until_states` - (Optional) A list of control states where the mute will not apply. Removing it clears the list.
 
 ## Attributes Reference
 

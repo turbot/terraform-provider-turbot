@@ -206,8 +206,8 @@ func platformLifecycleCases() []lifecycleCase {
 		{
 			// The mute of a control that Guardrails already has: nothing is created, and the delete unmutes.
 			resource: "turbot_control_mute", read: "control", existing: lifecycleControlID, keepsObject: true,
-			setup: restoreControlProperties, fixtures: controlFixtures,
-			create: "muteControl", update: "muteControl", delete: "unmuteControl", deleteKey: "id",
+			fixtures: controlFixtures,
+			create:   "muteControl", update: "muteControl", delete: "unmuteControl", deleteKey: "id",
 			config: map[string]interface{}{
 				"control_id": lifecycleControlID, "note": "first", "to_timestamp": "2030-01-01T00:00:00.000Z", "until_states": []interface{}{"alarm"},
 			},
@@ -216,17 +216,14 @@ func platformLifecycleCases() []lifecycleCase {
 			},
 			changes: []lifecycleChange{
 				sent("note", "second"), sent("to_timestamp", "2031-01-01T00:00:00.000Z"), sent("until_states", []interface{}{"error", "alarm"}),
-				// resource and control_type are Optional and Computed, so a change plans an update. The update names the control by
-				// its id and sends neither, and the state takes what the server answers, so the plan never settles.
-				unsent("resource", lifecycleOtherParentAka), unsent("control_type", "tmod:@turbot/test#/control/types/other"),
 			},
 			updateInput: map[string]interface{}{
 				"note": "second", "toTimestamp": "2031-01-01T00:00:00.000Z", "untilStates": []interface{}{"error", "alarm"},
 			},
-			// A create and a read leave resource empty (the branch that would fill it from the control is never taken), and
-			// an update sets it to the control's resource, so the state after an update differs from an import's.
-			importIgnore: []string{"resource"},
-			afterImport:  map[string]string{"resource": ""},
+			// A change of the control, its resource or its control type replaces the mute: the old control is unmuted.
+			replace: map[string]interface{}{
+				"control_id": "999", "resource": lifecycleOtherParentAka, "control_type": "tmod:@turbot/test#/control/types/other",
+			},
 		},
 		{
 			resource: "turbot_mod", setup: fastRetries, fixtures: modFixtures, updateHasNoID: true,
