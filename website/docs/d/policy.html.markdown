@@ -84,7 +84,8 @@ output "regions" {
   |---|---|---|
   | Text | The text, as it is | `Enforce: Enabled` |
   | `true` or `false` | `true` or `false` | `true` |
-  | A number | The number written with all its digits, never in exponent form (`1.2345678901e+10`) | `12345678901` |
+  | A whole number | The number written with all its digits, not in exponent form (`1.2345678901e+10`) | `12345678901` |
+  | Any other number | The number as before | `1.5` |
   | A list | JSON, which `jsondecode` reads back as the same list | `["a b","c"]` |
   | An object | JSON, which `jsondecode` reads back as the same object | `{"k":["v"]}` |
   | No value | An empty string | |
