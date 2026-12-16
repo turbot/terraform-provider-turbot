@@ -151,10 +151,6 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	input["data"], err = helpers.JsonStringToMap(d.Get("content").(string))
-	if err != nil {
-		return err
-	}
 	input["id"] = id
 
 	// Check if parent actually changed
