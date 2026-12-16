@@ -432,7 +432,7 @@ func (s *fakeNotificationServer) requireWrites(t *testing.T, want ...string) {
 		for _, generic := range []string{"createResource", "updateResource", "putResource", "deleteResource"} {
 			if strings.Contains(request.Query, generic) {
 				s.mu.Unlock()
-				t.Fatalf("a notification object was written with %s", generic)
+				t.Fatalf("an object was written with %s, not its own mutation", generic)
 			}
 		}
 		if strings.Contains(request.Query, `"`) {
