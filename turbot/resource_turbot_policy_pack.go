@@ -22,6 +22,8 @@ func resourceTurbotPolicyPack() *schema.Resource {
 		Update: resourceTurbotPolicyPackUpdate,
 		Delete: resourceTurbotPolicyPackDelete,
 		Exists: resourceTurbotPolicyPackExists,
+		// Guardrails has no field to update the parent of a policy pack with.
+		CustomizeDiff: refuseChangeInPlace("policy pack", "parent"),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotPolicyPackImport,
 		},

@@ -29,10 +29,10 @@ resource "turbot_local_directory" "test" {
 The following arguments are supported:
 
 - `parent` - (Required) ID or `aka` of the parent resource.
-- `profile_id_template` - (Required) A template to generate profile id for users authenticated through a local directory. For example, email id of the user.
+- `profile_id_template` - (Required) A template to generate profile id for users authenticated through a local directory. For example, email id of the user. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
 - `title` - (Required) Short descriptive name for the directory.
 - `description` - (Optional) Brief description of the purpose and details of the directory.
-- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for the directory.
+- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for the directory. An update adds and changes tags, and removes one that the configuration no longer has.
 
 ## Attributes Reference
 
