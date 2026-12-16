@@ -56,6 +56,8 @@ func resourceTurbotPolicyPack() *schema.Resource {
 			"filter": {
 				Type:     schema.TypeString,
 				Optional: true,
+				// Still sent when set, so a configuration that has it keeps working.
+				Deprecated: "filter is not supported for policy packs and will be removed in a later version. Use turbot_policy_pack_attachment to attach a policy pack to a resource.",
 			},
 			"tags": {
 				Type:     schema.TypeMap,

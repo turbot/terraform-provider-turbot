@@ -306,6 +306,11 @@ func resourceTurbotLdapDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	setBooleans(d, input, "tls_enabled", "reject_unauthorized")
 	setMergedTags(d, input)
 	input["id"] = d.Id()
+	// mapFromResourceData sends only the arguments that hold a value, so a list that was emptied or removed is not
+	// sent and Guardrails would keep the old one. Guardrails accepts an empty list: send it.
+	if d.HasChange("user_search_attributes") && len(d.Get("user_search_attributes").([]interface{})) == 0 {
+		input["userSearchAttributes"] = []interface{}{}
+	}
 	// do update
 	ldapDirectory, err := client.UpdateLdapDirectory(input)
 	if err != nil {
