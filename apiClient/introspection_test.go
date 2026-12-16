@@ -149,12 +149,15 @@ func TestReadGuardrailReadsResourceTypesFromData(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"tmod:@turbot/aws-kms#/resource/types/key", "tmod:@turbot/aws-s3#/resource/types/bucket"}, guardrail.ResourceTypes())
-	// One request, and it selects data and binds the id as a variable. No introspection: Guardrails
-	// 5.61 has data too, so a read never has to learn what the server has.
-	assert.Len(t, queries, 1)
-	assert.Contains(t, queries[0], `resourceFilterId\n\t\tdata\n`)
-	assert.Contains(t, queries[0], `"variables":{"id":"1"}`)
-	assert.NotContains(t, queries[0], "__type")
+	// The read selects data and binds the id as a variable. Guardrails 5.61 has data too, so the
+	// resource types need no question of the server. The one question is whether to select
+	// severity, which a server that cannot answer it, as this one cannot, is read without.
+	assert.Len(t, queries, 2)
+	assert.Contains(t, queries[0], `"name":"CreateGuardrailInput"`)
+	assert.Contains(t, queries[1], `resourceFilterId\n\t\tdata\n`)
+	assert.Contains(t, queries[1], `"variables":{"id":"1"}`)
+	assert.NotContains(t, queries[1], "__type")
+	assert.NotContains(t, queries[1], "severity")
 }
 
 func TestReadGuardrailWithNoChosenTypesCoversEveryType(t *testing.T) {

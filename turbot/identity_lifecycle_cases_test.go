@@ -42,7 +42,7 @@ func unsent(arg string, value interface{}) lifecycleChange {
 	return lifecycleChange{arg: arg, value: value, notSent: true}
 }
 
-func lifecycleCases() []lifecycleCase {
+func identityLifecycleCases() []lifecycleCase {
 	tags := map[string]interface{}{"team": "iam"}
 	return []lifecycleCase{
 		{
@@ -194,26 +194,27 @@ func lifecycleCases() []lifecycleCase {
 				"parent": lifecycleParentAka, "title": "saml", "description": "d", "status": "ACTIVE", "entryPoint": "https://idp.example.com/sso",
 				"certificate": "CERT", "profileIdTemplate": "{{profile.email}}", "issuer": "https://idp.example.com",
 				"nameIdFormat": "UNSPECIFIED", "signRequests": true, "signatureAlgorithm": "SHA256", "signaturePrivateKey": "saml-key-value",
-				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "profileGroupsAttribute": "groups", "groupFilter": "g1", "poolId": "pool-1", "tags": tags,
+				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "profileGroupsAttribute": "groups", "groupFilter": "g1", "tags": tags,
 			},
 			changes: []lifecycleChange{
 				sent("title", "saml 2"), sent("description", "d2"), sent("entry_point", "https://idp2.example.com/sso"), sent("certificate", "CERT2"),
 				sent("issuer", "https://idp2.example.com"), sent("name_id_format", "EMAIL"),
 				{arg: "sign_requests", value: "false", sent: "signRequests", want: false},
 				sent("signature_algorithm", "SHA512"), sent("signature_private_key", "saml-key-two"), sent("profile_groups_attribute", "groups2"),
-				sent("group_filter", "g2"), sent("pool_id", "pool-2"),
+				sent("group_filter", "g2"),
 				// profile_id_template and tags are left out of an update, and so is a Boolean set to false.
 				unsent("profile_id_template", "{{profile.username}}"), unsent("tags", map[string]interface{}{"team": "ops"}),
 				unsent("allow_group_syncing", false), unsent("allow_idp_initiated_sso", false),
+				// pool_id is deprecated: a change to it plans an update, and Guardrails has no such input to send it to.
+				unsent("pool_id", "pool-2"),
 			},
 			updateInput: map[string]interface{}{
 				"parent": lifecycleParentID, "title": "saml 2", "description": "d2", "status": "ACTIVE", "entryPoint": "https://idp2.example.com/sso",
 				"certificate": "CERT2", "issuer": "https://idp2.example.com", "nameIdFormat": "EMAIL", "signRequests": false,
 				"signatureAlgorithm": "SHA512", "signaturePrivateKey": "saml-key-two", "profileGroupsAttribute": "groups2", "groupFilter": "g2",
-				"poolId": "pool-2",
 			},
 			secrets: map[string]string{"signature_private_key": "saml-key-value"},
-			// issuer and pool_id are sent and stored, but a read does not set them.
+			// issuer is sent and stored, but a read does not set it. pool_id is set in the configuration and never sent.
 			notRead: []string{"signature_private_key", "issuer", "pool_id"},
 			skip: map[string]string{
 				"group_id_template": "deprecated: never sent",

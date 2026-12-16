@@ -159,14 +159,25 @@ func resourceTurbotControlMuteRead(d *schema.ResourceData, meta interface{}) err
 
 	// Get the control id
 	controlId := d.Get("control_id").(string)
+	if controlId == "" {
+		// An import knows only the id.
+		controlId = d.Id()
+	}
 
-	control, err := client.ReadControl(controlId)
+	control, err := client.ReadControl(apiClient.ControlIdArgument(controlId))
 	if err != nil {
 		if errors.NotFoundError(err) {
-			// control was not found - clear id
-			d.Set("id", "")
+			// control was not found - clear id, so the next plan mutes it again
+			d.SetId("")
+			return nil
 		}
 		return err
+	}
+	// A control that is no longer muted (someone unmuted it outside Terraform) has no mute: the mute is gone.
+	muteConfig, muted := control.Mute.(map[string]interface{})
+	if !muted {
+		d.SetId("")
+		return nil
 	}
 
 	d.SetId(control.Turbot["id"])
@@ -181,7 +192,6 @@ func resourceTurbotControlMuteRead(d *schema.ResourceData, meta interface{}) err
 		d.Set("resource", control.Turbot["resourceId"])
 	}
 
-	muteConfig := control.Mute.(map[string]interface{})
 	if muteConfig["toTimestamp"] != nil {
 		d.Set("to_timestamp", muteConfig["toTimestamp"].(string))
 	}

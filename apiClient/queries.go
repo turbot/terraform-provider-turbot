@@ -980,8 +980,14 @@ const guardrailTypeFields = `uri
 
 // guardrail(id:) answers the id of any resource, returning a non-guardrail with a null type, so
 // the type is selected here and its absence read as not found. `data` is a Scalar that Guardrails
-// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them.
-func readGuardrailQuery() string {
+// 5.61 has too: it holds the guardrail's resourceTypes where the server's API has them, and its
+// notificationPlanId where it has notification plans. `severity` is selected only where the server
+// has it: Guardrails 5.61 has no such field, and asking for it would fail the read.
+func readGuardrailQuery(withSeverity bool) string {
+	severity := ""
+	if withSeverity {
+		severity = "\n\t\tseverity"
+	}
 	return `query ReadGuardrail($id: ID!) {
 	guardrail(id: $id, options: {notFound: RETURN_NULL}) {
 		title
@@ -990,7 +996,7 @@ func readGuardrailQuery() string {
 		accountFilter
 		accountFilterId
 		resourceFilter
-		resourceFilterId
+		resourceFilterId` + severity + `
 		data
 		type {
 		` + guardrailTypeFields + `
@@ -1192,6 +1198,71 @@ func makeNotificationTemplateDefaultMutation() string {
 	template: makeNotificationTemplateDefault(input: {id: $id}) {
 		id
 		isDefault
+	}
+}`
+}
+
+func createExemptionMutation() string {
+	return `mutation CreateExemption($input: CreateExemptionInput!) {
+	exemption: createExemption(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+// notFound: RETURN_NULL makes a missing exemption, or an id that is not one, arrive as
+// `exemption: null`, so "gone" is decided by the response shape and never by error text. The
+// exemption's guardrails come a page at a time: $paging is the `next` of the page before. Nothing
+// here is newer than Guardrails 5.61: the chosen notification plan is read from `data`, never from
+// `notificationPlan`, which 5.61 lacks.
+func readExemptionQuery() string {
+	return `query ReadExemption($id: ID!, $paging: String) {
+	exemption(id: $id, options: {notFound: RETURN_NULL}) {
+		title
+		description
+		resourceFilter
+		resourceFilterId
+		effect
+		reason
+		expires
+		data
+		turbot {
+			id
+			akas
+			tags
+		}
+		guardrails(paging: $paging) {
+			paging {
+				next
+			}
+			items {
+				turbot {
+					id
+				}
+			}
+		}
+	}
+}`
+}
+
+func updateExemptionMutation() string {
+	return `mutation UpdateExemption($input: UpdateExemptionInput!) {
+	exemption: updateExemption(input: $input) {
+		turbot {
+			id
+		}
+	}
+}`
+}
+
+func deleteExemptionMutation() string {
+	return `mutation DeleteExemption($id: ID!) {
+	exemption: deleteExemption(input: {id: $id}) {
+		turbot {
+			id
+		}
 	}
 }`
 }

@@ -44,7 +44,8 @@ func allIdentifierBuilders() map[string]string {
 		"readActiveGrantQuery":                    readActiveGrantQuery(),
 		"readTypedFilterQuery":                    readTypedFilterQuery(),
 		"deleteTypedFilterMutation":               deleteTypedFilterMutation(),
-		"readGuardrailQuery":                      readGuardrailQuery(),
+		"readGuardrailQuery":                      readGuardrailQuery(false),
+		"readGuardrailQueryWithSeverity":          readGuardrailQuery(true),
 		"readGuardrailTypeQuery":                  readGuardrailTypeQuery(),
 		"deleteGuardrailMutation":                 deleteGuardrailMutation(),
 		"readNotificationPlanQuery":               readNotificationPlanQuery(),
@@ -53,6 +54,8 @@ func allIdentifierBuilders() map[string]string {
 		"readNotificationTemplateQuery":           readNotificationTemplateQuery(),
 		"deleteNotificationTemplateMutation":      deleteNotificationTemplateMutation(),
 		"makeNotificationTemplateDefaultMutation": makeNotificationTemplateDefaultMutation(),
+		"readExemptionQuery":                      readExemptionQuery(),
+		"deleteExemptionMutation":                 deleteExemptionMutation(),
 	}
 }
 
