@@ -23,7 +23,11 @@ func resourceTurbotSmartFolder() *schema.Resource {
 		Delete: resourceTurbotSmartFolderDelete,
 		Exists: resourceTurbotSmartFolderExists,
 		// Guardrails has no field to update the parent of a smart folder with.
-		CustomizeDiff: refuseChangeInPlace("smart folder", "parent"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("smart folder", "parent"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("smart folder", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotSmartFolderImport,
 		},
@@ -97,6 +101,7 @@ func resourceTurbotSmartFolderUpdate(d *schema.ResourceData, meta interface{}) e
 
 	// build map of folder properties
 	input := mapFromResourceData(d, getSmartFolderUpdateProperties())
+	clearedFilter(d, input)
 	input["id"] = id
 
 	_, err := client.UpdateSmartFolder(input)

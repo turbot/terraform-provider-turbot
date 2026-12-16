@@ -51,11 +51,11 @@ The following arguments are supported:
 - `email` - (Required) Email address of the new user.
 - `parent` - (Required) ID or `aka` of the parent resource.
 - `title` - (Required) Short descriptive name for the local directory user.
-- `family_name` - (Optional) Surname of the user.
-- `given_name` - (Optional) First name of the user.
-- `middle_name` - (Optional) Middle name of the user.
-- `picture` - (Optional) Picture of the user.
-- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this user.
+- `family_name` - (Optional) Surname of the user. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `given_name` - (Optional) First name of the user. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `middle_name` - (Optional) Middle name of the user. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `picture` - (Optional) Picture of the user. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this user. An update adds and changes tags, and removes one that the configuration no longer has.
 
 ## Attributes Reference
 

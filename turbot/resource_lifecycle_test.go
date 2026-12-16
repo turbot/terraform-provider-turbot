@@ -48,6 +48,13 @@ type lifecycleChange struct {
 	alsoInput map[string]interface{}
 }
 
+// lifecycleRemoval is an argument removed from the configuration, and what the update sends for it.
+type lifecycleRemoval struct {
+	arg  string
+	sent string      // the key of the update input that carries it
+	want interface{} // what that key must hold: the empty value Guardrails takes
+}
+
 type lifecycleCase struct {
 	resource string // the registered name
 	// What each operation sends. An empty update means the resource has none: every change replaces it.
@@ -65,6 +72,12 @@ type lifecycleCase struct {
 	// refused names the arguments Guardrails cannot update, with a new value for each: planning a change to one of an
 	// existing resource is an error that names it, and nothing is replaced. Creating and importing take them as ever.
 	refused map[string]interface{}
+	// removals are the arguments Guardrails clears when the update sends an empty value: removing one from the
+	// configuration sends it, and the next plan shows no change (resource_removal_test.go).
+	removals []lifecycleRemoval
+	// unremovable are the arguments Guardrails ignores an empty value for: removing one from the configuration is
+	// refused at plan time, by name, and nothing is sent. Each is in config.
+	unremovable []string
 	// deleteKey is the key that names the object in the delete: id, or activation. A delete with no input variable
 	// (deleteSmartFolder(input: {id: $id})) carries it as a variable of its own.
 	deleteKey string

@@ -155,6 +155,8 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 	}
 
 	input["id"] = id
+	// A tag that was dropped goes as null, as it does for every other resource whose update takes tags.
+	setMergedTags(d, input)
 
 	// Check if parent actually changed
 	oldParent, newParent := d.GetChange("parent")

@@ -31,7 +31,7 @@ The following arguments are supported:
 
 - `parent` - (Required) The `id` or `aka` of the level at which the SAML directory will be created.
 - `title` - (Required) Short descriptive name for the saml directory. This appears as the saml directory name in the Turbot Guardrails Console.
-- `description` - (Optional) Brief description of the purpose and details of the directory.
+- `description` - (Optional) Brief description of the purpose and details of the directory. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
 - `entry_point` - (Required) Defines the identity provider single sign-on URL.
 - `certificate` - (Required) The public key certificate ([base64-encoded](https://tools.ietf.org/html/rfc4648#section-4) ) which provides SAML entry point access
 - `profile_id_template` - (Required) A template to generate profile id for users authenticated through this directory. For example, email id of the user. Cannot be changed once the directory exists: Guardrails has no way to update it, so a plan that changes it is an error and nothing is replaced, because replacing the directory deletes it. To use a new value, delete the directory and create a new one.
@@ -42,8 +42,8 @@ The following arguments are supported:
 - `signature_algorithm` - (Optional) The algorithm used to sign requests: `SHA1`, `SHA256` or `SHA512`. Defaults to `SHA1`.
 - `allow_group_syncing` -  (Optional) Boolean value to indicate whether groups will be synchronized for SAML users. Defaults to `false`. Setting it back to `false` turns it off in Guardrails.
 - `allow_idp_initiated_sso` -  (Optional) Boolean value to indicate whether directory allows IDP-initiated SSO. Defaults to `false`. Setting it back to `false` turns it off in Guardrails.
-- `profile_groups_attribute` - (Optional) Attribute returning list of groups that a SAML user is a part of.
-- `group_filter` -  (Optional) Regular expression to filter out groups that are to be synced from SAML.
+- `profile_groups_attribute` - (Optional) Attribute returning list of groups that a SAML user is a part of. Cannot be removed once it is set: Guardrails ignores an empty value, so a plan that removes it is an error that names it. Set a new value instead.
+- `group_filter` -  (Optional) Regular expression to filter out groups that are to be synced from SAML. Removing it clears it.
 - `tags` - (Optional) User defined label for grouping resources. An update adds and changes tags, and removes one that the configuration no longer has.
 
 ## Attributes Reference

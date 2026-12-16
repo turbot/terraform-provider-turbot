@@ -23,7 +23,11 @@ func resourceTurbotPolicyPack() *schema.Resource {
 		Delete: resourceTurbotPolicyPackDelete,
 		Exists: resourceTurbotPolicyPackExists,
 		// Guardrails has no field to update the parent of a policy pack with.
-		CustomizeDiff: refuseChangeInPlace("policy pack", "parent"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("policy pack", "parent"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("policy pack", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotPolicyPackImport,
 		},
@@ -103,6 +107,8 @@ func resourceTurbotPolicyPackUpdate(d *schema.ResourceData, meta interface{}) er
 
 	// build map of folder properties
 	input := mapFromResourceData(d, getPolicyPackUpdateProperties())
+	// An update replaces the tags a pack holds, so removing the last one sends an empty map.
+	clearedTags(d, input)
 	input["id"] = id
 
 	_, err := client.UpdateSmartFolder(input)

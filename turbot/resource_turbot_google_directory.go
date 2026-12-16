@@ -31,7 +31,12 @@ func resourceGoogleDirectory() *schema.Resource {
 		Delete: resourceTurbotGoogleDirectoryDelete,
 		Exists: resourceTurbotGoogleDirectoryExists,
 		// Guardrails has no field to update the profile id template of a directory with.
-		CustomizeDiff: refuseChangeInPlace("Google directory", "profile_id_template"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("Google directory", "profile_id_template"),
+			// Guardrails ignores an empty value for these.
+			// A change of pgp_key replaces the directory, which then has neither.
+			refuseRemovalUnlessReplaced("Google directory", []string{"pgp_key"}, "description", "hosted_name"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotGoogleDirectoryImport,
 		},

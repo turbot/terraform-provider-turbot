@@ -231,11 +231,14 @@ func TestFileTagsChangedOutsideTerraformShowInThePlan(t *testing.T) {
 	}
 	requirePlanned(t, d, d.refreshed(state), config)
 
-	for name, remote := range map[string]map[string]interface{}{
-		"changed": {"team": "someone-else"},
-		"added":   {"team": "ops", "env": "prod"},
-		"removed": {},
+	// A tag added outside Terraform is in state after the refresh and not in the configuration, so the update removes it
+	// as it removes any tag the configuration dropped: it sends it as null.
+	for name, drift := range map[string]struct{ remote, sent map[string]interface{} }{
+		"changed": {map[string]interface{}{"team": "someone-else"}, config["tags"].(map[string]interface{})},
+		"added":   {map[string]interface{}{"team": "ops", "env": "prod"}, map[string]interface{}{"team": "ops", "env": nil}},
+		"removed": {map[string]interface{}{}, config["tags"].(map[string]interface{})},
 	} {
+		remote, sent := drift.remote, drift.sent
 		f.setTurbotMetadata(state.ID, "tags", remote)
 		drifted := d.refreshed(state)
 		requirePlanned(t, d, drifted, config, "tags")
@@ -245,8 +248,8 @@ func TestFileTagsChangedOutsideTerraformShowInThePlan(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: update: %s", name, err)
 		}
-		if got := f.input("putResource")["tags"]; !jsonEqual(got, config["tags"]) {
-			t.Errorf("%s: the update sent tags %v, want %v", name, got, config["tags"])
+		if got := f.input("putResource")["tags"]; !jsonEqual(got, sent) {
+			t.Errorf("%s: the update sent tags %v, want %v", name, got, sent)
 		}
 		requirePlanned(t, d, d.refreshed(updated), config)
 	}

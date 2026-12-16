@@ -44,6 +44,9 @@ func platformLifecycleCases() []lifecycleCase {
 				"parent": lifecycleParentID, "tags": moreTags, "akas": moreAkas,
 				"data": map[string]interface{}{"title": "Ops 2", "description": "Operations 2"},
 			},
+			// Guardrails keeps the akas an update leaves out, and takes an empty list. The description of a folder is not
+			// here: removing it plans no change.
+			removals: []lifecycleRemoval{{arg: "akas", sent: "akas", want: []interface{}{}}},
 		},
 		{
 			resource: "turbot_resource",
@@ -120,7 +123,9 @@ func platformLifecycleCases() []lifecycleCase {
 			},
 			updateInput: map[string]interface{}{"title": "sf 2", "description": "d2", "filter": "title:b", "akas": moreAkas},
 			// Guardrails has no field to update the parent with.
-			refused: map[string]interface{}{"parent": lifecycleOtherParentAka},
+			refused:     map[string]interface{}{"parent": lifecycleOtherParentAka},
+			removals:    []lifecycleRemoval{{arg: "filter", sent: "filter", want: nil}},
+			unremovable: []string{"description"},
 		},
 		{
 			resource: "turbot_policy_pack",
@@ -138,7 +143,8 @@ func platformLifecycleCases() []lifecycleCase {
 				"title": "pack 2", "description": "d2", "filter": "title:b", "tags": moreTags, "akas": moreAkas,
 			},
 			// Guardrails has no field to update the parent with.
-			refused: map[string]interface{}{"parent": lifecycleOtherParentAka},
+			refused:     map[string]interface{}{"parent": lifecycleOtherParentAka},
+			unremovable: []string{"description"},
 		},
 		{
 			resource: "turbot_typed_filter", read: "typedFilter",

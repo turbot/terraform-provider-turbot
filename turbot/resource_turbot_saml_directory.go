@@ -32,7 +32,11 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 		Delete: resourceTurbotSamlDirectoryDelete,
 		Exists: resourceTurbotSamlDirectoryExists,
 		// Guardrails has no field to update the profile id template of a directory with.
-		CustomizeDiff: refuseChangeInPlace("SAML directory", "profile_id_template"),
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("SAML directory", "profile_id_template"),
+			// Guardrails ignores an empty value for these.
+			refuseRemoval("SAML directory", "description", "profile_groups_attribute"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotSamlDirectoryImport,
 		},
@@ -225,6 +229,7 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	setSignRequestsInput(input)
 	setBooleans(d, input, samlDirectoryBooleans...)
 	setMergedTags(d, input)
+	clearedStrings(d, input, "group_filter")
 	input["id"] = d.Id()
 
 	// update saml directory returns saml directory
