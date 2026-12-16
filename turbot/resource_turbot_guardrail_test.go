@@ -861,3 +861,164 @@ func TestAccGuardrailResourceTypes(t *testing.T) {
 		},
 	})
 }
+
+// testAccGuardrailPlanSeverityConfig is a guardrail with two guardrail plans of the test's own. Its account filter
+// matches no account, so no control is made. The arguments are written as given: "" leaves the argument out.
+func testAccGuardrailPlanSeverityConfig(severity, plan string) string {
+	arguments := ""
+	if severity != "" {
+		arguments += "\n\tseverity             = \"" + severity + "\""
+	}
+	if plan != "" {
+		arguments += "\n\tnotification_plan_id = " + plan
+	}
+	return testAccNotificationPlanConfigNamed("a", "guardrail", "tf-acc-guardrail-plan-a", testAccPlanRules) +
+		testAccNotificationPlanConfigNamed("b", "guardrail", "tf-acc-guardrail-plan-b", testAccPlanRulesChanged) + `
+resource "turbot_guardrail" "test" {
+	type           = "` + testGuardrailEncryptionType + `"
+	title          = "tf-acc-guardrail-plan-severity"
+	mode           = "Check"
+	account_filter = "` + testAccGuardrailNoAccount + `"` + arguments + `
+}
+`
+}
+
+func testAccNotificationPlanConfigNamed(name, kind, title, rules string) string {
+	return fmt.Sprintf(`
+resource "turbot_notification_plan" "%s" {
+	kind  = "%s"
+	title = "%s"
+	rules = jsonencode(%s)
+}
+`, name, kind, title, rules)
+}
+
+// testAccCheckGuardrailSeverityAndPlan checks the severity and the notification plan the API holds for the guardrail, not
+// the ones in state. A plan is named by the address of a plan resource in the configuration, or by an aka, and "" is none:
+// the guardrail follows the default guardrail plan.
+func testAccCheckGuardrailSeverityAndPlan(name, wantSeverity, wantPlan string) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		guardrail, err := testAccReadGuardrail(state, name)
+		if err != nil {
+			return err
+		}
+		if guardrail.Severity != wantSeverity {
+			return fmt.Errorf("guardrail %s has severity %q, want %q", guardrail.Turbot.Id, guardrail.Severity, wantSeverity)
+		}
+		wantId := ""
+		switch {
+		case strings.HasPrefix(wantPlan, "turbot_notification_plan."):
+			rs, ok := state.RootModule().Resources[wantPlan]
+			if !ok {
+				return fmt.Errorf("not found: %s", wantPlan)
+			}
+			wantId = rs.Primary.ID
+		case wantPlan != "":
+			plan, err := testAccProvider.Meta().(*apiClient.Client).ReadNotificationPlan(wantPlan)
+			if err != nil {
+				return err
+			}
+			wantId = plan.Id
+		}
+		if got := guardrail.NotificationPlanId(); got != wantId {
+			return fmt.Errorf("guardrail %s has notification plan %q, want %q", guardrail.Turbot.Id, got, wantId)
+		}
+		return nil
+	}
+}
+
+func testAccCheckGuardrailPlanSeverityDestroy(s *terraform.State) error {
+	if err := testAccCheckGuardrailDestroy(s); err != nil {
+		return err
+	}
+	client := testAccProvider.Meta().(*apiClient.Client)
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "turbot_notification_plan" {
+			continue
+		}
+		if _, err := client.ReadNotificationPlan(rs.Primary.ID); !apiClient.IsNotificationPlanNotFound(err) {
+			return fmt.Errorf("expected notification plan %s to be gone, got %v", rs.Primary.ID, err)
+		}
+	}
+	return nil
+}
+
+// A person runs this against a workspace whose Guardrails is 5.63 or later with the Notifications preview (feature flag
+// NOTIFICATIONS_V2) on. It makes two guardrail plans of its own, none the default, and a guardrail whose account filter
+// matches no account. It sets a plan and a severity, changes each, names the built-in guardrail plan by its aka, removes
+// each, imports the guardrail and destroys everything.
+func TestAccGuardrailNotificationPlanAndSeverity(t *testing.T) {
+	name := "turbot_guardrail.test"
+	var originalId string
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckGuardrailPlanSeverityDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccGuardrailPlanSeverityConfig("HIGH", "turbot_notification_plan.a.id"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "severity", "HIGH"),
+					resource.TestCheckResourceAttrPair(name, "notification_plan_id", "turbot_notification_plan.a", "id"),
+					testAccCheckGuardrailSeverityAndPlan(name, "HIGH", "turbot_notification_plan.a"),
+					testAccRememberId(name, &originalId),
+				),
+			},
+			{
+				Config: testAccGuardrailPlanSeverityConfig("LOW", "turbot_notification_plan.a.id"),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "severity", "LOW"),
+					testAccCheckGuardrailSeverityAndPlan(name, "LOW", "turbot_notification_plan.a"),
+				),
+			},
+			{
+				Config: testAccGuardrailPlanSeverityConfig("LOW", "turbot_notification_plan.b.id"),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttrPair(name, "notification_plan_id", "turbot_notification_plan.b", "id"),
+					testAccCheckGuardrailSeverityAndPlan(name, "LOW", "turbot_notification_plan.b"),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// The built-in guardrail plan by its aka: the plan shows no change after the apply.
+				Config: testAccGuardrailPlanSeverityConfig("INFO", `"`+apiClient.BuiltInNotificationPlanAka("guardrail")+`"`),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "notification_plan_id", apiClient.BuiltInNotificationPlanAka("guardrail")),
+					testAccCheckGuardrailSeverityAndPlan(name, "INFO", apiClient.BuiltInNotificationPlanAka("guardrail")),
+				),
+			},
+			{
+				Config: testAccGuardrailPlanSeverityConfig("", `"`+apiClient.BuiltInNotificationPlanAka("guardrail")+`"`),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "severity", ""),
+					testAccCheckGuardrailSeverityAndPlan(name, "", apiClient.BuiltInNotificationPlanAka("guardrail")),
+				),
+			},
+			{
+				Config: testAccGuardrailPlanSeverityConfig("", ""),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckSameId(name, &originalId),
+					resource.TestCheckResourceAttr(name, "notification_plan_id", ""),
+					testAccCheckGuardrailSeverityAndPlan(name, "", ""),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config:      testAccGuardrailPlanSeverityConfig("urgent", ""),
+				ExpectError: regexp.MustCompile("CRITICAL, HIGH, MEDIUM, LOW, INFO"),
+			},
+		},
+	})
+}

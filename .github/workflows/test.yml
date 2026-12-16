@@ -4,6 +4,10 @@ on:
   pull_request:
     branches:
       - master
+  # Also test master after each merge. Two pull requests that pass alone can still break it together.
+  push:
+    branches:
+      - master
 
 permissions:
   contents: read
