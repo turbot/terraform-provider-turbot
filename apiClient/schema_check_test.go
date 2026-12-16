@@ -280,3 +280,17 @@ func TestAnExemptionRequestTheSchemaRefusesFailsTheCheck(t *testing.T) {
 	noGuardrails := map[string]interface{}{"input": map[string]interface{}{"effect": "CHECK", "reason": "why"}}
 	assert.Error(t, schemacheck.Check(document, noGuardrails))
 }
+
+// The schema holds the exemption's types, so an exemption document with a field it lacks is refused rather than passed
+// for want of anything to compare it with.
+func TestAnExemptionDocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
+	document := strings.Replace(readExemptionQuery(), "resourceFilterId", "resourceFiltreId", 1)
+	_, err := schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "resourceFiltreId" on type "Exemption"`)
+
+	document = strings.Replace(createExemptionMutation(), "createExemption", "createExemptions", 1)
+	_, err = schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "createExemptions" on type "Mutation"`)
+}
