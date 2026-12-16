@@ -140,6 +140,9 @@ func resourceTurbotFileRead(d *schema.ResourceData, meta interface{}) error {
 	}
 	// assign results back into ResourceData
 	d.Set("parent", resource.Turbot.ParentId)
+	// read back the tags and akas the configuration names, so one changed or removed outside Terraform shows in the plan
+	setConfiguredTags(d, resource.Turbot.Tags)
+	setConfiguredAkas(d, resource.Turbot.Akas)
 	return nil
 }
 

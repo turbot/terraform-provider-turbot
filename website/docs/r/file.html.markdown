@@ -46,8 +46,8 @@ The following arguments are supported:
 - `description` - (Optional) Brief description of the purpose and details of the file.
 - `parent` - (Required) ID or `aka` of the parent resource.
 - `title` - (Required) Short descriptive name for the file. This appears as the file name in the Turbot Guardrails Console.
-- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this file.
-- `akas` - (Optional) Unique identifier of the resource.
+- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this file. When set, a refresh reads them back, so a change made outside Terraform shows in the next plan.
+- `akas` - (Optional) Unique identifier of the resource. A refresh checks that each aka you set is still there, so one removed outside Terraform shows in the next plan. An aka Guardrails adds by itself, such as an ARN, is not a change. An import does not bring akas back.
 
 ## Attributes Reference
 
