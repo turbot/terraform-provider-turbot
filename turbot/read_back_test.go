@@ -34,18 +34,6 @@ func lifecycleCaseOf(t *testing.T, resource string) lifecycleCase {
 	return lifecycleCase{}
 }
 
-// without is the arguments with these removed.
-func without(args map[string]interface{}, names ...string) map[string]interface{} {
-	out := map[string]interface{}{}
-	for k, v := range args {
-		out[k] = v
-	}
-	for _, name := range names {
-		delete(out, name)
-	}
-	return out
-}
-
 func samlReadBackConfig(extra map[string]interface{}) map[string]interface{} {
 	config := map[string]interface{}{
 		"parent": lifecycleParentAka, "title": "saml", "entry_point": "https://idp.example.com/sso",
