@@ -17,7 +17,7 @@
     "sha": "0db2414f20677a78769cc72d391979583224d35f"
   },
   "owed": {
-    "computedAt": "2026-12-16T12:00:58.965Z",
+    "computedAt": "2026-12-16T12:02:01.651Z",
     "diffHash": "eeb575d2dd79600c5e9e7ee8e28e795a671bd2e51e9885c54bbdfc8292f464ab",
     "scopeUnknown": false,
     "kinds": [
@@ -1800,49 +1800,15 @@
       "id": "check:test",
       "result": "fail",
       "sha": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
-      "command": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test ./... -timeout=30s -parallel=4",
-      "run": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test ./... -timeout=30s -parallel=4",
-      "def": "a08ac4e339a57507612e5d086b55198e08b16906e88d14275b317d947b37912b",
-      "manifest": "0db2414f20677a78769cc72d391979583224d35f",
-      "clean": true,
-      "startedAt": "2026-12-16T12:01:00.214Z",
       "seconds": 4.2,
-      "exit": 1,
-      "log": "test-1.log",
-      "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
-      "logSha256": "4f5cca89d51c1054437bbfa4854bf056e4805d332030fd0d368248631a96b172",
-      "key": "6681fb41271f0e38cc7d1c299ddfe5fff8e19107ef448a522feb46c3f371f4f5",
-      "base": {
-        "ref": "origin/master",
-        "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
-      },
-      "behind": 0,
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z"
+      "trimmed": true
     },
     {
       "id": "check:race",
       "result": "fail",
       "sha": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
-      "command": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test -race -timeout=120s ./...",
-      "run": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test -race -timeout=120s ./...",
-      "def": "ae6c7c246eb20405198bf647bdadacfafc8ee039fd8ba287a30db0d9ef399970",
-      "manifest": "0db2414f20677a78769cc72d391979583224d35f",
-      "clean": true,
-      "startedAt": "2026-12-16T12:01:04.766Z",
       "seconds": 17.2,
-      "exit": 1,
-      "log": "race-1.log",
-      "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
-      "logSha256": "2303fc60e2709c0db8220cdfac702ee51400e8c83dc4d0e4d5f7d1a0e558ccd3",
-      "key": "6206771e7aba5cbca029b2d2dc845406520005ad25521b86bbece9c70c0b4430",
-      "base": {
-        "ref": "origin/master",
-        "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
-      },
-      "behind": 0,
-      "os": "darwin-arm64",
-      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z"
+      "trimmed": true
     },
     {
       "id": "check:vet",
@@ -1860,6 +1826,54 @@
       "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
       "logSha256": "e3da4389352d311122e87765b13e32b0947eaf0e68164ba6ee59129623add3ff",
       "key": "a164c21a41f7758b0b30c112046a4c15a737c0a6ee70a5ced3a4dd0c66b63aea",
+      "base": {
+        "ref": "origin/master",
+        "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
+      },
+      "behind": 0,
+      "os": "darwin-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z"
+    },
+    {
+      "id": "check:test",
+      "result": "pass",
+      "sha": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
+      "command": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test ./... -timeout=30s -parallel=4",
+      "run": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test ./... -timeout=30s -parallel=4",
+      "def": "a08ac4e339a57507612e5d086b55198e08b16906e88d14275b317d947b37912b",
+      "manifest": "0db2414f20677a78769cc72d391979583224d35f",
+      "clean": true,
+      "startedAt": "2026-12-16T12:02:02.934Z",
+      "seconds": 19.3,
+      "exit": 0,
+      "log": "test-2.log",
+      "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
+      "logSha256": "5a72f614158df894b8d7b980c139b5900406c975944fe2a512cca8e19ed96527",
+      "key": "8265638a41c1572a54e9b5c18803f0f7d5033c4f51774dae0d8c9554f69742ab",
+      "base": {
+        "ref": "origin/master",
+        "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
+      },
+      "behind": 0,
+      "os": "darwin-arm64",
+      "runId": "webhook-turbot-terraform-provider-turbot-163-2026-12-16T11-59-02-504Z"
+    },
+    {
+      "id": "check:race",
+      "result": "pass",
+      "sha": "18efe5013f07811e034d60f58678cb3a7d2fff1b",
+      "command": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test -race -timeout=120s ./...",
+      "run": "TF_ACC= TURBOT_ACCESS_KEY= TURBOT_SECRET_KEY= TURBOT_WORKSPACE= TURBOT_SHARED_CREDENTIALS_FILE=/dev/null GOFLAGS=-mod=vendor go test -race -timeout=120s ./...",
+      "def": "ae6c7c246eb20405198bf647bdadacfafc8ee039fd8ba287a30db0d9ef399970",
+      "manifest": "0db2414f20677a78769cc72d391979583224d35f",
+      "clean": true,
+      "startedAt": "2026-12-16T12:02:22.343Z",
+      "seconds": 52.6,
+      "exit": 0,
+      "log": "race-2.log",
+      "tree": "0c5dd02c17bc96db193ef494f017ac032addd3c1",
+      "logSha256": "400571d2a50eabc34e3f36d050f6589a925b090041bb33fd57aa74b403602b9e",
+      "key": "ad2980fd8496bea4b8e2e603e1e42761a4fa7ec89ea7eadb6278848002fadfd4",
       "base": {
         "ref": "origin/master",
         "sha": "1a0f7fcbf5fd7de275c52b604506fec32741fb13"
