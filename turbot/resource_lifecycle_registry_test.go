@@ -18,7 +18,6 @@ var resourcesWithoutLifecycleTests = []string{
 	"turbot_control_mute",
 	"turbot_file",
 	"turbot_folder",
-	"turbot_guardrail",
 	"turbot_mod",
 	"turbot_policy_pack",
 	"turbot_policy_pack_attachment",
@@ -33,11 +32,12 @@ var resourcesWithoutLifecycleTests = []string{
 
 // countOfResourcesWithoutLifecycleTests is how many names the list holds. It is a number so the list cannot grow by
 // swapping one name for another: a change that adds one must raise this, and a review sees it.
-const countOfResourcesWithoutLifecycleTests = 14
+const countOfResourcesWithoutLifecycleTests = 13
 
 // resourcesWithOwnLifecycleTests have their create, read, update, delete and import tests in their own test file, not in
 // lifecycleCases. Nothing checks that file for you: add a name here only when it has all five.
 var resourcesWithOwnLifecycleTests = []string{
+	"turbot_guardrail",             // resource_turbot_guardrail_plan_severity_test.go
 	"turbot_notification_plan",     // resource_turbot_notification_plan_test.go
 	"turbot_notification_template", // resource_turbot_notification_template_test.go
 }
