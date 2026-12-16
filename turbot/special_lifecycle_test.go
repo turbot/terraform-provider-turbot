@@ -794,21 +794,37 @@ func TestShadowResourceWaitsAndRetries(t *testing.T) {
 			t.Errorf("the create read the resource %d times, want it to have waited for the fourth", got)
 		}
 	})
-	// Pins a fault. A filter that matches nothing yet is not an error, so the wait ends as if it had succeeded and the create
-	// reads the id of a resource that is not there: the provider crashes where a resource named by aka waits. When the
-	// create waits for a filter too, this test fails: change it to expect the id of the resource that appeared.
-	t.Run("a filter that matches nothing yet crashes the create", func(t *testing.T) {
+	// A filter that matches nothing yet is waited on, as a resource named by aka is: the shadow is often made before
+	// Guardrails has discovered what it watches.
+	t.Run("a filter that matches nothing yet", func(t *testing.T) {
 		c := shadowCase()
 		f := c.server(t)
 		appearAfter(f, 3, thing("701", "arn:test:late"))
 		d := c.driver(t, f)
-		defer func() {
-			if recovered := recover(); recovered == nil {
-				t.Errorf("the create no longer crashes: make this test expect the resource that appeared")
-			}
-		}()
 
-		_, _ = d.create(map[string]interface{}{"filter": "aka:arn:test:late"})
+		state, err := d.create(map[string]interface{}{"filter": "aka:arn:test:late"})
+
+		if err != nil || state == nil || state.ID != "701" {
+			t.Fatalf("create: %v, %v", state, err)
+		}
+		if got := len(f.callsTo("resourceList")); got < 3 {
+			t.Errorf("the create listed resources %d times, want it to have waited for the third", got)
+		}
+	})
+	t.Run("a filter that never matches", func(t *testing.T) {
+		c := shadowCase()
+		f := c.server(t)
+		steps := []resource.TestStep{{
+			Config:      "resource \"turbot_shadow_resource\" \"test\" {\n  filter = \"aka:arn:test:never\"\n  timeouts {\n    create = \"100ms\"\n  }\n}\n",
+			ExpectError: regexp.MustCompile(`turbot shadow resource creation failed: nothing matched filter "aka:arn:test:never"`),
+		}}
+
+		resource.UnitTest(t, resource.TestCase{Providers: f.providers(), Steps: steps})
+
+		if got := len(f.callsTo("resourceList")); got < 2 {
+			t.Errorf("a filter that matches nothing was tried %d times, want it retried until the timeout", got)
+		}
+		requireOps(t, f)
 	})
 	t.Run("a resource that never appears", func(t *testing.T) {
 		c := shadowCase()

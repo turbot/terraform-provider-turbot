@@ -60,7 +60,7 @@ resource "turbot_shadow_resource" "my_ec2_instance_shadow" {
 At least one of `resource` or `filter` must be specified:
 
 - `resource` - (Optional) ID of the resource that the shadow resource will represent.
-- `filter` - (Optional) Filter query matching a single resource.
+- `filter` - (Optional) Filter query matching a single resource. While nothing matches yet, the provider waits for a match, up to the `create` timeout; a filter that matches more than one resource is an error.
 
 
 ## Timeouts

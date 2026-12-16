@@ -57,9 +57,9 @@ func resourceTurbotShadowResourceCreate(d *schema.ResourceData, meta interface{}
 	maxErrorRetries := 5
 	err = retryUntil(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
 		turbotResource, err = getResource(filter, resourceAka, client)
-		// when we get NotFoundError, we retry for the timeout determined by the parameter TimeoutCreate, controlled by the config parameters timeouts.create (defaulting to 5 minutes). For other random/transient errors retry 5 times (maxErrorRetries)
+		// when we get NotFoundError, or a filter that matches nothing yet, we retry for the timeout determined by the parameter TimeoutCreate, controlled by the config parameters timeouts.create (defaulting to 5 minutes). For other random/transient errors retry 5 times (maxErrorRetries)
 		if err != nil {
-			if errors.NotFoundError(err) {
+			if errors.NotFoundError(err) || isNothingMatched(err) {
 				errorCount = 0
 			} else {
 				errorCount++
@@ -88,7 +88,7 @@ func getResource(filter, resourceAka string, client *apiClient.Client) (*apiClie
 		if resource.Turbot.Id != "" {
 			return resource, nil
 		}
-		return nil, nil
+		return nil, &nothingMatchedError{what: fmt.Sprintf("resource \"%s\"", resourceAka)}
 	}
 	resourceList, err := client.ReadResourceList(filter, nil)
 	if err != nil {
@@ -101,7 +101,23 @@ func getResource(filter, resourceAka string, client *apiClient.Client) (*apiClie
 	if len(resourceList) > 1 {
 		return nil, fmt.Errorf("filter \"%s\" returned %d items. Specify a filter returning a single item", filter, len(resourceList))
 	}
-	return nil, nil
+	// Nothing matches yet: Guardrails may not have discovered the resource, so the caller waits for it.
+	return nil, &nothingMatchedError{what: fmt.Sprintf("filter \"%s\"", filter)}
+}
+
+// nothingMatchedError says a lookup found no resource. It is retried until the create timeout, as a resource that is not
+// found yet is, because the shadow is often made before Guardrails has discovered what it watches.
+type nothingMatchedError struct {
+	what string
+}
+
+func (e *nothingMatchedError) Error() string {
+	return fmt.Sprintf("nothing matched %s", e.what)
+}
+
+func isNothingMatched(err error) bool {
+	_, ok := err.(*nothingMatchedError)
+	return ok
 }
 
 func resourceTurbotShadowResourceRead(d *schema.ResourceData, meta interface{}) error {
