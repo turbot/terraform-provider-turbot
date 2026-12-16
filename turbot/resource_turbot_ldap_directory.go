@@ -233,12 +233,10 @@ func resourceTurbotLdapDirectoryCreate(d *schema.ResourceData, meta interface{})
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(ldapDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(ldapDirectory.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(ldapDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign result back into ResourceData
 	d.Set("parent", ldapDirectory.Turbot.ParentId)
 	d.Set("title", ldapDirectory.Title)

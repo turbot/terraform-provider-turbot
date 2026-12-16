@@ -94,7 +94,7 @@ func resourceTurbotPolicyPackCreate(d *schema.ResourceData, meta interface{}) er
 	// assign the id
 	d.SetId(policyPack.Turbot.Id)
 	// TODO Remove Read call once schema changes are In.
-	return resourceTurbotPolicyPackRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotPolicyPackRead)
 }
 
 func resourceTurbotPolicyPackUpdate(d *schema.ResourceData, meta interface{}) error {

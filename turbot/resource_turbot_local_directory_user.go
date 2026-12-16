@@ -102,12 +102,10 @@ func resourceTurbotLocalDirectoryUserCreate(d *schema.ResourceData, meta interfa
 	if err != nil {
 		return err
 	}
-	// set parent_akas property by loading parent resource and fetching the akas
-	if err := storeAkas(localDirectoryUser.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the user exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(localDirectoryUser.Turbot.Id)
+	// set parent_akas property by loading parent resource and fetching the akas
+	storeAkasOfNewObject(localDirectoryUser.Turbot.ParentId, "parent_akas", d, meta)
 
 	d.Set("parent", localDirectoryUser.Parent)
 	d.Set("title", localDirectoryUser.Title)
