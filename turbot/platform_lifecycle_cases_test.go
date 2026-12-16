@@ -68,8 +68,8 @@ func platformLifecycleCases() []lifecycleCase {
 				"data": map[string]interface{}{"name": "w1", "size": 2}, "metadata": map[string]interface{}{"owner": "b"},
 			},
 			replace: map[string]interface{}{"type": "tmod:@turbot/test#/resource/types/gadget"},
-			// An import reads the resource without a data or metadata in the configuration, so it sets neither, and the
-			// read never sets akas.
+			// An import reads the resource without a data or metadata in the configuration, so it sets neither, and an
+			// import has no configured akas to read back.
 			notRead: []string{"data", "metadata", "akas"},
 			skip: map[string]string{
 				"full_data":     "the same code as data, read whole: TestResourceFullDataAndMetadata",
@@ -103,7 +103,7 @@ func platformLifecycleCases() []lifecycleCase {
 				"tags": moreTags, "akas": moreAkas, "data": map[string]interface{}{"b": "x"},
 				"metadata": map[string]interface{}{"title": "notes 2", "description": "n2"},
 			},
-			// The read never sets akas, and tags come from the import's own read of the resource.
+			// An import has no configured akas to read back, and tags come from the import's own read of the resource.
 			notRead: []string{"akas"},
 		},
 		{

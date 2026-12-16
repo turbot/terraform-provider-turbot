@@ -81,9 +81,12 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 				Type:     schema.TypeString,
 				Required: true,
 			},
+			// Computed, as sign_requests is, so a configuration that leaves it out plans no change whatever Guardrails
+			// holds, and an import brings it back.
 			"issuer": {
 				Type:     schema.TypeString,
 				Optional: true,
+				Computed: true,
 			},
 			"name_id_format": {
 				Type:     schema.TypeString,
@@ -174,6 +177,7 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 	d.Set("parent", samlDirectory.Parent)
 	d.Set("title", samlDirectory.Title)
 	d.Set("description", samlDirectory.Description)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
 	return nil
 }
@@ -204,6 +208,7 @@ func resourceTurbotSamlDirectoryRead(d *schema.ResourceData, meta interface{}) e
 	d.Set("profile_id_template", samlDirectory.ProfileIdTemplate)
 	d.Set("entry_point", samlDirectory.EntryPoint)
 	d.Set("certificate", samlDirectory.Certificate)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
 	d.Set("allow_group_syncing", samlDirectory.AllowGroupSyncing)
 	d.Set("allow_idp_initiated_sso", samlDirectory.AllowIdpInitiatedSso)
@@ -232,6 +237,7 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	d.Set("parent", samlDirectory.Parent)
 	d.Set("title", samlDirectory.Title)
 	d.Set("description", samlDirectory.Description)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
 	// set parent_akas property by loading parent resource and fetching the akas
 	return storeAkas(samlDirectory.Turbot.ParentId, "parent_akas", d, meta)

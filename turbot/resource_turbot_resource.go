@@ -179,6 +179,8 @@ func resourceTurbotResourceRead(d *schema.ResourceData, meta interface{}) error 
 	d.Set("parent", resource.Turbot.ParentId)
 	d.Set("type", resource.Type.Uri)
 	d.Set("tags", resource.Turbot.Tags)
+	// read back the akas the configuration names, so one removed outside Terraform shows in the plan
+	setConfiguredAkas(d, resource.Turbot.Akas)
 	return nil
 }
 

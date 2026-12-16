@@ -76,7 +76,7 @@ The following arguments are supported:
 - `metadata` - (Optional) JSON representation of resource metadata properties to be managed by Terraform. NOTE: If additional metadata properties are set on the resource by other means, they are ignored by Terraform.
 - `full_data` - (Optional) JSON representation of all resource properties to be set on the resource. The data must be valid for the resource type schema. NOTE: If additional properties are set on the resource by other means, they are removed.
 - `full_metadata` - (Optional) JSON representation of all resource metadata properties to be set on the resource. NOTE: If additional metadata properties are set on the resource by other means, they are removed.
-- `akas` - (Optional) Unique identifier of the resource.
+- `akas` - (Optional) Unique identifier of the resource. A refresh checks that each aka you set is still there, so one removed outside Terraform shows in the next plan. An aka Guardrails adds by itself, such as an ARN, is not a change. An import does not bring akas back.
 - `tags` - (Optional) User defined label for grouping resources.
 
 **NOTE**: Only one of the `data` and `full_data` must be specified. Likewise, only one of `metadata` and `full_metadata` must be set.
