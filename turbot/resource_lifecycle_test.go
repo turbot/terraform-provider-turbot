@@ -20,8 +20,8 @@ import (
 // whose life is not a create, an update and a delete of one object, the waits and faults of a mod and a mute, the full_data
 // and full_metadata of a resource, and a policy setting that holds a template. It uses the same fake and the same driver.
 //
-// The tests pin what each resource sends TODAY. Where the mutation changes (#263 moves the profile and the directory
-// deletes to their own mutations), the expectation in the case changes with it: that is how the move is proven.
+// The tests pin what each resource sends. A profile and the directories use their own mutations, including the delete (#263).
+// What a case names is what the resource sends, so a move to another mutation shows in the case.
 
 // lifecycleCases is every resource this table covers.
 func lifecycleCases() []lifecycleCase {

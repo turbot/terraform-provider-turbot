@@ -830,10 +830,72 @@ func updateLdapDirectoryMutation(properties []interface{}) string {
 }
 
 func deleteLdapDirectory() string {
-	return `mutation DeleteResource($input: DeleteResourceInput!) {
- 	resource: deleteResource(input: $input) {
-		turbot: get(path:"turbot")
-	}
+	return `mutation deleteLdapDirectory($input: DeleteLdapDirectoryInput!) {
+  		resource: deleteLdapDirectory(input: $input){
+    	turbot:get(path:"turbot")
+  }
+}`
+}
+
+// The other directories and a profile are deleted with their own mutations too. Guardrails 5.61 refuses the generic
+// createResource and updateResource for a profile, and takes deleteResource for them but asks for Turbot/Admin where its
+// own mutations ask for Turbot/Owner.
+func deleteGoogleDirectoryMutation() string {
+	return `mutation deleteGoogleDirectory($input: DeleteGoogleDirectoryInput!) {
+  		resource: deleteGoogleDirectory(input: $input){
+    	turbot:get(path:"turbot")
+  }
+}`
+}
+
+func deleteLocalDirectoryMutation() string {
+	return `mutation deleteLocalDirectory($input: DeleteLocalDirectoryInput!) {
+  		resource: deleteLocalDirectory(input: $input){
+    	turbot:get(path:"turbot")
+  }
+}`
+}
+
+func deleteSamlDirectoryMutation() string {
+	return `mutation deleteSamlDirectory($input: DeleteSamlDirectoryInput!) {
+  		resource: deleteSamlDirectory(input: $input){
+    	turbot:get(path:"turbot")
+  }
+}`
+}
+
+func deleteTurbotDirectoryMutation() string {
+	return `mutation deleteTurbotDirectory($input: DeleteTurbotDirectoryInput!) {
+  		resource: deleteTurbotDirectory(input: $input){
+    	turbot:get(path:"turbot")
+  }
+}`
+}
+
+// profile
+func createProfileMutation(properties []interface{}) string {
+	return fmt.Sprintf(`mutation createProfile($input: CreateProfileInput!) {
+  		resource: createProfile(input: $input){
+%s
+    	turbot:get(path:"turbot")
+  }
+}`, buildResourceProperties(properties))
+}
+
+func updateProfileMutation(properties []interface{}) string {
+	return fmt.Sprintf(`mutation updateProfile($input: UpdateProfileInput!) {
+  		resource: updateProfile(input: $input){
+%s
+    	turbot:get(path:"turbot")
+  }
+}`, buildResourceProperties(properties))
+}
+
+func deleteProfileMutation() string {
+	return `mutation deleteProfile($input: DeleteProfileInput!) {
+  		resource: deleteProfile(input: $input){
+    	turbot:get(path:"turbot")
+  }
 }`
 }
 

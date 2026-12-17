@@ -39,7 +39,6 @@ func testAccGrantConfig() string {
 resource "turbot_profile" "test_profile" {
 	title             = "provider_test"
 	email             = "rupesh@turbot.com"
-	directory_pool_id = "dpi"
 	given_name 		  = "rupesh"
 	family_name       = "patil"
 	display_name      = "rupesh"
