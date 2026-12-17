@@ -80,7 +80,7 @@ func identityLifecycleCases() []lifecycleCase {
 				"email": "alice2@example.com", "picture": "https://example.com/b.png",
 			},
 			// Guardrails has no field to update the directory, the profile id or the external id with, and Terraform holds
-			// the external id it was given (profile_test.go: an imported profile takes the configured one).
+			// the external id it was given (resource_turbot_profile_fake_test.go: an imported profile takes the configured one).
 			refused: map[string]interface{}{
 				"parent": "tmod:@turbot/turbot#/other", "profile_id": "alice2@example.com", "external_id": "ext-2",
 			},

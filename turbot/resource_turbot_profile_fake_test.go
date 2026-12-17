@@ -22,7 +22,7 @@ func profileCase(t *testing.T) lifecycleCase {
 // pass on a provider that still sends the generic mutations.
 func TestFakeRefusesTheGenericWriteOfAProfile(t *testing.T) {
 	c := profileCase(t)
-	f, d, state := c.created(t)
+	f, _, state := c.created(t)
 	client := f.client()
 
 	_, err := client.CreateResource(map[string]interface{}{
@@ -43,7 +43,6 @@ func TestFakeRefusesTheGenericWriteOfAProfile(t *testing.T) {
 	if err := client.DeleteResource(state.ID); err != nil {
 		t.Errorf("deleteResource of a profile: %s", err)
 	}
-	_ = d
 }
 
 // A new profile with status Inactive is made Active by createProfile and then made inactive by an updateProfile in the same
