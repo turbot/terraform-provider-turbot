@@ -60,6 +60,28 @@ func setBooleans(d *schema.ResourceData, input map[string]interface{}, args ...s
 	}
 }
 
+// setConfiguredBooleans puts each of these Boolean arguments in a create input when the configuration sets it, false
+// included, and leaves it out when it does not. The argument is Optional and Computed with no default, so Guardrails
+// keeps what it holds for one that is left out.
+func setConfiguredBooleans(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		if value, set := d.GetOkExists(arg); set {
+			input[strcase.ToLowerCamel(arg)] = value.(bool)
+		}
+	}
+}
+
+// setChangedBooleans puts each of these Boolean arguments in an update input when the plan changes it, false included,
+// and leaves it out when it does not: Guardrails keeps what an update does not send, so an update of another argument
+// never turns off a check that someone turned on in the console.
+func setChangedBooleans(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		if d.HasChange(arg) {
+			input[strcase.ToLowerCamel(arg)] = d.Get(arg).(bool)
+		}
+	}
+}
+
 // setMergedTags puts the tags an update must send in an input: Guardrails merges them into the ones it holds, so a tag
 // dropped from the configuration goes as null (mergedTagsUpdate). With no tags before or after, none is sent.
 func setMergedTags(d *schema.ResourceData, input map[string]interface{}) {

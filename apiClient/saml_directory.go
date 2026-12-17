@@ -19,6 +19,9 @@ var samlDirectoryProperties = []interface{}{
 	"allowGroupSyncing",
 	"profileGroupsAttribute",
 	"groupFilter",
+	"requiredSignedAuthenticationResponse",
+	"requiredSignedAssertionResponse",
+	"strictAudienceValidation",
 }
 
 func (client *Client) ReadSamlDirectory(id string) (*SamlDirectory, error) {

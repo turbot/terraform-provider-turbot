@@ -215,12 +215,14 @@ func identityLifecycleCases() []lifecycleCase {
 				"sign_requests": "true", "signature_algorithm": "SHA256", "signature_private_key": "saml-key-value",
 				"allow_group_syncing": true, "allow_idp_initiated_sso": true, "profile_groups_attribute": "groups", "group_filter": "g1",
 				"pool_id": "pool-1", "tags": tags,
+				"required_signed_authentication_response": true, "required_signed_assertion_response": true, "strict_audience_validation": true,
 			},
 			createInput: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "saml", "description": "d", "status": "ACTIVE", "entryPoint": "https://idp.example.com/sso",
 				"certificate": "CERT", "profileIdTemplate": "{{profile.email}}", "issuer": "https://idp.example.com",
 				"nameIdFormat": "UNSPECIFIED", "signRequests": true, "signatureAlgorithm": "SHA256", "signaturePrivateKey": "saml-key-value",
 				"allowGroupSyncing": true, "allowIdpInitiatedSso": true, "profileGroupsAttribute": "groups", "groupFilter": "g1", "tags": tags,
+				"requiredSignedAuthenticationResponse": true, "requiredSignedAssertionResponse": true, "strictAudienceValidation": true,
 			},
 			changes: []lifecycleChange{
 				sent("title", "saml 2"), sent("description", "d2"), sent("entry_point", "https://idp2.example.com/sso"), sent("certificate", "CERT2"),
@@ -231,6 +233,11 @@ func identityLifecycleCases() []lifecycleCase {
 				// A Boolean set to false reaches Guardrails, and so does true again.
 				sent("allow_group_syncing", false), sent("allow_idp_initiated_sso", false),
 				sent("allow_group_syncing", true), sent("allow_idp_initiated_sso", true),
+				// The three response checks: each is turned off and on again, false included, and each update sends only
+				// the one that changed (the last update below carries none of them).
+				sent("required_signed_authentication_response", false), sent("required_signed_assertion_response", false),
+				sent("strict_audience_validation", false), sent("required_signed_authentication_response", true),
+				sent("required_signed_assertion_response", true), sent("strict_audience_validation", true),
 				// pool_id is deprecated: a change to it plans an update, and Guardrails has no such input to send it to. It is
 				// never read back, so the state keeps the new value and the plan settles.
 				{arg: "pool_id", value: "pool-2", notSent: true, settles: true},
