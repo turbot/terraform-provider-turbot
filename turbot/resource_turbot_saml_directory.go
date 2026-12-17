@@ -18,6 +18,10 @@ var samlDirectoryInputProperties = []interface{}{"title", "description", "status
 // the Boolean arguments, which the create and the update send whatever they hold: a false is a value to set
 var samlDirectoryBooleans = []string{"allow_idp_initiated_sso", "allow_group_syncing"}
 
+// the Boolean arguments that are Optional and Computed with no default: the create sends one the configuration sets, and
+// the update one the plan changes, false included. Guardrails keeps what it is not sent.
+var samlDirectoryOptionalBooleans = []string{"required_signed_authentication_response", "required_signed_assertion_response", "strict_audience_validation"}
+
 // exclude properties from input map to make a create call
 func getSamlDirectoryProperties() []interface{} {
 	excludedProperties := []string{"group_id_template", "tags", "profile_id_template"}
@@ -127,6 +131,24 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 				Optional: true,
 				Default:  false,
 			},
+			// The three checks Guardrails makes on a sign-in response. Computed with no default, so a configuration that
+			// leaves one out plans no change whatever Guardrails holds, and the first apply after an upgrade does not
+			// turn off a check someone turned on in the console.
+			"required_signed_authentication_response": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
+			"required_signed_assertion_response": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
+			"strict_audience_validation": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
 			"profile_groups_attribute": {
 				Type:     schema.TypeString,
 				Optional: true,
@@ -165,6 +187,7 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 	input := mapFromResourceData(d, samlDirectoryInputProperties)
 	setSignRequestsInput(input)
 	setBooleans(d, input, samlDirectoryBooleans...)
+	setConfiguredBooleans(d, input, samlDirectoryOptionalBooleans...)
 	// set computed properties
 	input["status"] = "ACTIVE"
 	samlDirectory, err := client.CreateSamlDirectory(input)
@@ -183,6 +206,7 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 	d.Set("description", samlDirectory.Description)
 	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
+	setResponseChecks(d, samlDirectory)
 	return nil
 }
 
@@ -216,6 +240,7 @@ func resourceTurbotSamlDirectoryRead(d *schema.ResourceData, meta interface{}) e
 	setSigning(d, samlDirectory)
 	d.Set("allow_group_syncing", samlDirectory.AllowGroupSyncing)
 	d.Set("allow_idp_initiated_sso", samlDirectory.AllowIdpInitiatedSso)
+	setResponseChecks(d, samlDirectory)
 	d.Set("profile_groups_attribute", samlDirectory.ProfileGroupsAttribute)
 	d.Set("group_filter", samlDirectory.GroupFilter)
 	d.Set("tags", samlDirectory.Turbot.Tags)
@@ -228,6 +253,7 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	input := mapFromResourceData(d, getSamlDirectoryProperties())
 	setSignRequestsInput(input)
 	setBooleans(d, input, samlDirectoryBooleans...)
+	setChangedBooleans(d, input, samlDirectoryOptionalBooleans...)
 	setMergedTags(d, input)
 	clearedStrings(d, input, "group_filter")
 	input["id"] = d.Id()
@@ -244,6 +270,7 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	d.Set("description", samlDirectory.Description)
 	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
+	setResponseChecks(d, samlDirectory)
 	// set parent_akas property by loading parent resource and fetching the akas
 	return storeAkas(samlDirectory.Turbot.ParentId, "parent_akas", d, meta)
 }
@@ -284,6 +311,15 @@ func setSigning(d *schema.ResourceData, samlDirectory *apiClient.SamlDirectory) 
 	}
 	d.Set("sign_requests", signRequests)
 	d.Set("signature_algorithm", strings.ReplaceAll(samlDirectory.SignatureAlgorithm, "-", ""))
+}
+
+// setResponseChecks stores the three checks that Guardrails makes on a sign-in response. A directory that has never had
+// one set may return null, which is the same as off.
+func setResponseChecks(d *schema.ResourceData, samlDirectory *apiClient.SamlDirectory) {
+	on := func(v *bool) bool { return v != nil && *v }
+	d.Set("required_signed_authentication_response", on(samlDirectory.RequiredSignedAuthenticationResponse))
+	d.Set("required_signed_assertion_response", on(samlDirectory.RequiredSignedAssertionResponse))
+	d.Set("strict_audience_validation", on(samlDirectory.StrictAudienceValidation))
 }
 
 func validateSignRequests(v interface{}, k string) ([]string, []error) {

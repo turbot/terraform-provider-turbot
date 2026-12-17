@@ -193,6 +193,9 @@ input CreateSamlDirectoryInput {
   allowGroupSyncing: Boolean
   profileGroupsAttribute: String
   groupFilter: String
+  requiredSignedAuthenticationResponse: Boolean
+  requiredSignedAssertionResponse: Boolean
+  strictAudienceValidation: Boolean
   tags: Scalar
 }
 
@@ -900,6 +903,9 @@ input UpdateSamlDirectoryInput {
   allowGroupSyncing: Boolean
   profileGroupsAttribute: String
   groupFilter: String
+  requiredSignedAuthenticationResponse: Boolean
+  requiredSignedAssertionResponse: Boolean
+  strictAudienceValidation: Boolean
   tags: Scalar
 }
 
