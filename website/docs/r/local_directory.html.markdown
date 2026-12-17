@@ -43,6 +43,10 @@ In addition to all the arguments above, the following attributes are exported:
 - `directory_type` - Type of the directory. For example, `local`.
 - `id` - Unique identifier of the local directory.
 
+## Permissions
+
+Deleting the directory needs Turbot/Owner. The provider deletes a directory with Guardrails' own mutation for it, and the generic one it sent before asked for Turbot/Admin.
+
 ## Import
 
 Local Directories can be imported using the `id`. For example,

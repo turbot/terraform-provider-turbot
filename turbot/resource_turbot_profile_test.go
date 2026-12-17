@@ -28,15 +28,13 @@ func TestAccProfile_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(resourceName, "email", "severus.slytherin@hogwards.com"),
 					resource.TestCheckResourceAttr(resourceName, "family_name", "Snape"),
 					resource.TestCheckResourceAttr(resourceName, "profile_id", "170759063660234"),
-					resource.TestCheckResourceAttr(resourceName, "directory_pool_id", "snapeseverus"),
 					resource.TestCheckResourceAttr(resourceName, "picture", "https://lh3.googleusercontent.com/a-/AOh14Gh2rSScXBQAWCauydm0ATSoeHueEfSFv5wK8SR3"),
 				),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"directory_pool_id"},
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 		},
 	})
@@ -53,7 +51,6 @@ func testAccProfileConfig() string {
         picture = "https://lh3.googleusercontent.com/a-/AOh14Gh2rSScXBQAWCauydm0ATSoeHueEfSFv5wK8SR3"
 		given_name = "Severus Snape"
 		family_name = "Snape"
-		directory_pool_id = "snapeseverus"
 		status = "Active"
 		profile_id = "170759063660234"
 	}

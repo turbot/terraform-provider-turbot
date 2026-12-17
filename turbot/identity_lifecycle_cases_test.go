@@ -58,42 +58,44 @@ func identityLifecycleCases() []lifecycleCase {
 	return []lifecycleCase{
 		{
 			resource: "turbot_profile",
-			create:   "createResource", update: "updateResource", delete: "deleteResource", deleteKey: "id",
+			create:   "createProfile", update: "updateProfile", delete: "deleteProfile", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "Alice", "profile_id": "alice@example.com", "display_name": "Alice A",
-				"given_name": "Alice", "family_name": "Anders", "email": "alice@example.com", "directory_pool_id": "pool",
-				"external_id": "ext-1", "last_login_timestamp": "2024-01-01T00:00:00Z", "middle_name": "M", "picture": "https://example.com/a.png",
+				"given_name": "Alice", "family_name": "Anders", "email": "alice@example.com", "external_id": "ext-1",
+				"picture": "https://example.com/a.png",
 			},
+			// createProfile takes the directory as directory, and a status in the enum.
 			createInput: map[string]interface{}{
-				"parent": lifecycleParentAka, "type": "tmod:@turbot/turbot-iam#/resource/types/profile",
-				"data": map[string]interface{}{
-					"title": "Alice", "status": "Active", "displayName": "Alice A", "givenName": "Alice", "familyName": "Anders",
-					"email": "alice@example.com", "directoryPoolId": "pool", "profileId": "alice@example.com", "middleName": "M",
-					"picture": "https://example.com/a.png", "externalId": "ext-1", "lastLoginTimestamp": "2024-01-01T00:00:00Z",
-				},
+				"directory": lifecycleParentAka, "status": "ACTIVE", "title": "Alice", "profileId": "alice@example.com",
+				"displayName": "Alice A", "givenName": "Alice", "familyName": "Anders", "email": "alice@example.com",
+				"externalId": "ext-1", "picture": "https://example.com/a.png",
 			},
 			changes: []lifecycleChange{
-				sentData("title", "Alice 2"), sentData("display_name", "Alice B"), sentData("given_name", "Alicia"),
-				sentData("family_name", "Andersen"), sentData("email", "alice2@example.com"), sentData("directory_pool_id", "pool2"),
-				sentData("external_id", "ext-2"), sentData("last_login_timestamp", "2024-02-01T00:00:00Z"), sentData("middle_name", "N"),
-				sentData("picture", "https://example.com/b.png"), sentData("status", "Inactive"),
-				// profile_id is left out of an update, so changing it plans an update that changes nothing.
-				unsent("profile_id", "alice2@example.com"),
+				sent("title", "Alice 2"), sent("display_name", "Alice B"), sent("given_name", "Alicia"),
+				sent("family_name", "Andersen"), sent("email", "alice2@example.com"), sent("picture", "https://example.com/b.png"),
+				{arg: "status", value: "Inactive", sent: "status", want: "INACTIVE"},
 			},
 			updateInput: map[string]interface{}{
-				"parent": lifecycleParentID,
-				"data": map[string]interface{}{
-					"title": "Alice 2", "status": "Inactive", "displayName": "Alice B", "givenName": "Alicia", "familyName": "Andersen",
-					"email": "alice2@example.com", "directoryPoolId": "pool2", "middleName": "N",
-					"picture": "https://example.com/b.png", "externalId": "ext-2", "lastLoginTimestamp": "2024-02-01T00:00:00Z",
-				},
+				"title": "Alice 2", "status": "INACTIVE", "displayName": "Alice B", "givenName": "Alicia", "familyName": "Andersen",
+				"email": "alice2@example.com", "picture": "https://example.com/b.png",
 			},
-			// directory_pool_id is sent and stored, but a read does not set it.
-			notRead: []string{"directory_pool_id"},
+			// Guardrails has no field to update the directory, the profile id or the external id with, and Terraform holds
+			// the external id it was given (resource_turbot_profile_fake_test.go: an imported profile takes the configured one).
+			refused: map[string]interface{}{
+				"parent": "tmod:@turbot/turbot#/other", "profile_id": "alice2@example.com", "external_id": "ext-2",
+			},
+			unremovable: []string{"picture"},
+			// Guardrails stores no external id, so an import cannot bring it back.
+			notRead: []string{"external_id"},
+			skip: map[string]string{
+				"middle_name":          "set by Guardrails alone: no mutation takes it, so setting it is refused at plan time (resource_turbot_profile_fake_test.go)",
+				"directory_pool_id":    "set by Guardrails alone: no mutation takes it, so setting it is refused at plan time (resource_turbot_profile_fake_test.go)",
+				"last_login_timestamp": "set by Guardrails alone: no mutation takes it, so setting it is refused at plan time (resource_turbot_profile_fake_test.go)",
+			},
 		},
 		{
 			resource: "turbot_local_directory",
-			create:   "createLocalDirectory", update: "updateLocalDirectory", delete: "deleteResource", deleteKey: "id",
+			create:   "createLocalDirectory", update: "updateLocalDirectory", delete: "deleteLocalDirectory", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "dir", "profile_id_template": "{{profile.email}}", "description": "d", "tags": tags,
 			},
@@ -113,7 +115,7 @@ func identityLifecycleCases() []lifecycleCase {
 		},
 		{
 			resource: "turbot_google_directory",
-			create:   "createGoogleDirectory", update: "updateGoogleDirectory", delete: "deleteResource", deleteKey: "id",
+			create:   "createGoogleDirectory", update: "updateGoogleDirectory", delete: "deleteGoogleDirectory", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "google", "profile_id_template": "profileemail", "client_id": "client.apps.example.com",
 				"client_secret": "google-secret-value", "description": "d", "hosted_name": "example.com", "tags": tags,
@@ -146,7 +148,7 @@ func identityLifecycleCases() []lifecycleCase {
 		},
 		{
 			resource: "turbot_ldap_directory",
-			create:   "createLdapDirectory", update: "updateLdapDirectory", delete: "deleteResource", deleteKey: "id",
+			create:   "createLdapDirectory", update: "updateLdapDirectory", delete: "deleteLdapDirectory", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "ldap", "profile_id_template": "{{profile.email}}", "distinguished_name": "CN=Turbot",
 				"password": "ldap-password-value", "url": "ldaps://ldap.example.com", "base": "dc=example,dc=com",
@@ -208,7 +210,7 @@ func identityLifecycleCases() []lifecycleCase {
 		},
 		{
 			resource: "turbot_saml_directory",
-			create:   "createSamlDirectory", update: "updateSamlDirectory", delete: "deleteResource", deleteKey: "id",
+			create:   "createSamlDirectory", update: "updateSamlDirectory", delete: "deleteSamlDirectory", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "saml", "description": "d", "entry_point": "https://idp.example.com/sso",
 				"certificate": "CERT", "profile_id_template": "{{profile.email}}", "issuer": "https://idp.example.com",
@@ -261,7 +263,7 @@ func identityLifecycleCases() []lifecycleCase {
 		},
 		{
 			resource: "turbot_turbot_directory",
-			create:   "createTurbotDirectory", update: "updateTurbotDirectory", delete: "deleteResource", deleteKey: "id",
+			create:   "createTurbotDirectory", update: "updateTurbotDirectory", delete: "deleteTurbotDirectory", deleteKey: "id",
 			config: map[string]interface{}{
 				"parent": lifecycleParentAka, "title": "turbot", "profile_id_template": "{{profile.email}}", "server": "https://turbot.example.com",
 				"description": "d", "tags": tags,

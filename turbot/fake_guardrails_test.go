@@ -165,6 +165,9 @@ func (f *fakeGuardrails) handle(call fakeCall) (map[string]interface{}, string) 
 	if alias == "" {
 		alias = root.name
 	}
+	if refusal := f.refusesIdentityWrite(call); refusal != "" {
+		return nil, refusal
+	}
 	if data, failure, handled := f.handleMore(call, root, alias); handled {
 		return data, failure
 	}
@@ -193,6 +196,9 @@ func (f *fakeGuardrails) handle(call fakeCall) (map[string]interface{}, string) 
 			return nil, fakeNotFound
 		}
 		delete(f.objects, id)
+	case call.Op == "createProfile" && f.profileIn(call) != "":
+		// A directory that holds the profile id already has that profile: it is updated, and made Active.
+		obj = f.store(call, f.profileIn(call))
 	case strings.HasPrefix(call.Op, "create"), call.Op == "activateGrant":
 		obj = f.store(call, "")
 	case strings.HasPrefix(call.Op, "update"), call.Op == "putResource":
@@ -212,6 +218,8 @@ func (f *fakeGuardrails) handle(call fakeCall) (map[string]interface{}, string) 
 var fakeDeletes = map[string]bool{
 	"deleteResource": true, "deleteGrant": true, "deactivateGrant": true, "deleteSmartFolder": true, "deleteWatch": true,
 	"deleteTypedFilter": true, "deletePolicySetting": true,
+	"deleteProfile": true, "deleteGoogleDirectory": true, "deleteLdapDirectory": true, "deleteLocalDirectory": true,
+	"deleteSamlDirectory": true, "deleteTurbotDirectory": true,
 }
 
 // fakeSecretInputs are the arguments Guardrails stores as secrets and never returns.
@@ -255,6 +263,7 @@ var fakeKeepsWhenEmpty = map[string]map[string]bool{
 		"userSearchFilter": true,
 	},
 	"updateSmartFolder": {"description": true},
+	"updateProfile":     {"picture": true},
 }
 
 // fakeKeepsWhenEmptyInData are the same for the data a resource of this type holds: a local directory user keeps its
