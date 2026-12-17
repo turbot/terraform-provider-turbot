@@ -1,3 +1,44 @@
+## [1.15.0] - 2026-12-17
+
+### Security
+
+- Bump github.com/aws/aws-sdk-go from 1.19.18 to 1.34.0. (#161)
+- Bump golang.org/x/text from 0.3.2 to 0.3.8. (#162)
+- Bump golang.org/x/net from 0.0.0-20190502183928-7f726cade0ab to 0.17.0. (#165)
+- The fixes from 1.14.3 are in this release too: `client_secret` and `signature_private_key` on the directory resources are marked sensitive, so plans no longer show them, and `turbot_saml_directory` signing works again. (#266)
+- Dependencies with known security fixes are updated: go-getter, vault, x/crypto, grpc, xz and oauth2. (#282)
+- The provider now parses YAML (the credentials file, a policy setting's `template_input` and `value`) with `gopkg.in/yaml.v2`, which limits a document whose aliases expand far beyond its size (GHSA-6q6q-88xp-6f2r, GHSA-wxc4-f4m6-wwqv). Ordinary documents parse as before, except that a few more plain values such as `1e3` are read as numbers. (#288)
+
+### What's new
+
+- New resources `turbot_guardrail` and `turbot_typed_filter` manage a Guardrails guardrail (its mode, action, settings, grace period and the accounts and resources it applies to) and a saved Account or Resource filter that guardrails can target. Both need Guardrails 5.61 or later and import by id. (#262)
+- `turbot_guardrail` has a new optional `resource_types` argument that limits a guardrail to the resource types it names, like "Only these types" in the console. A Guardrails server whose API has no resource types, such as 5.61, refuses it at plan time. (#284)
+- New resources and data sources `turbot_notification_plan` and `turbot_notification_template` manage the workspace's notification plans and message templates. They need Guardrails 5.63 or later with the Notifications preview on. (#292)
+- New resource `turbot_exemption` manages a guardrail exemption: the guardrails it names, its effect (`CHECK`, `MUTE` or `ENFORCE_IF_NEW`), its reason, the resources it covers and an optional expiry. It needs Guardrails 5.61 or later and imports by id. (#297)
+- `turbot_guardrail` has new optional `severity` and `notification_plan_id` arguments, so a guardrail can set its own severity and choose the notification plan that routes its messages. They need Guardrails 5.63 or later, and `notification_plan_id` also needs the Notifications preview on. (#300)
+- `filter` on `turbot_policy_pack` is deprecated: setting it now shows a warning, and nothing else changes. Use `turbot_policy_pack_attachment` to attach a pack. (#331)
+
+### Bug fixes
+
+- `turbot_policy_setting` now checks `precedence` at plan time: it must be `REQUIRED` or `RECOMMENDED`, where a lowercase value or `must` used to fail at apply after other resources were made. The docs say `precedence` defaults to `REQUIRED`, and the examples use valid values. (#275)
+- A `turbot_grant` or `turbot_grant_activation` deleted outside Terraform is now dropped from state on refresh, so the next plan creates it again. Before, the refresh failed with `resource not found` until the resource was removed from state by hand. (#291)
+- A `turbot_control_mute` whose control was removed, or that no longer has a mute, outside Terraform is now dropped from state on refresh instead of failing or crashing the provider. An import now reads the control by the id given to `terraform import`. (#298)
+- `turbot_saml_directory` no longer sends the deprecated `pool_id`, which Guardrails rejects, so a directory that sets it can be created and updated again. A refresh or import of a `turbot_control_mute` now reads its control with a query Guardrails accepts. (#302)
+- Several `turbot_control_mute` resources in one run now each keep their own note, end date and control, where before a later mute could be sent with no end date or fail with `concurrent map writes`. Changing a mute's control, resource or control type now replaces it, so the old control is unmuted. (#328)
+- A create whose follow-up read fails, for instance in a brief outage, now keeps the new object in state, so the next apply no longer makes a second one or replaces it. A `turbot_policy_setting` whose update fails now stays in state with its old value. (#329)
+- `user_search_attributes` on `turbot_ldap_directory` now works: it is read, updated and imported as a list, where creating, refreshing or importing a directory with it used to fail. Removing it clears the list in Guardrails. (#330)
+- Directory resources now send `false` Booleans and tag changes to Guardrails on update, where before turning an option off or changing a tag reported success and changed nothing. An argument Guardrails cannot update, such as `profile_id_template` or `parent`, is now an error at plan time that names it. (#332)
+  - Update needs: A plan that changes `profile_id_template`, `group_profile_id_template`, `server` or `parent` on a directory, smart folder or policy pack now fails at plan time: change the value back, or delete the resource and create it again.
+- `turbot_policy_value` now returns a list or an object in `value` as JSON, so `jsondecode` reads it back, and a whole number with all its digits. A policy with no value gives an empty string instead of `<nil>`. (#333)
+  - Update needs: A configuration that reads a list or an object from `turbot_policy_value`'s `value` as text must now use `jsondecode`.
+- An update of `turbot_resource` or `turbot_file` no longer fails with `unexpected end of JSON input` for an imported resource or a file without content. Removing `metadata` or `full_metadata` from the configuration now removes its keys in Guardrails. (#335)
+- `turbot_shadow_resource` now waits, up to the `create` timeout, for a `filter` that matches nothing yet, where before it crashed the provider. When nothing matches in time, the apply fails and names the filter. (#336)
+- The provider block's `workspace` is now always used, where before it was ignored unless the block also set both keys, so an apply could change another workspace. Each value is now looked up on its own: the block first, then the profile it names, then the environment, then `TURBOT_PROFILE` or the default profile. (#338)
+  - Update needs: Check which workspace and keys each setup now uses if its provider block sets `workspace` without keys, or both keys without `workspace`: these now connect differently. A block that sets only one of `access_key` and `secret_key` is now an error.
+- A refresh now reads back `issuer` on `turbot_saml_directory`, `tags` and `akas` on `turbot_file`, and `akas` on `turbot_resource`, so a change made outside Terraform shows in the next plan. An aka that Guardrails adds itself, such as an ARN, is not a change. (#339)
+- Removing a tag, or an argument such as `group_filter`, `filter` or `akas`, now clears it in Guardrails, where before it stayed and every plan showed the change again. Removing an argument Guardrails cannot clear is now an error at plan time that names it. (#340)
+  - Update needs: A plan that removes an argument Guardrails cannot clear, such as a directory's `description`, now fails at plan time: set a new value instead of removing it.
+
 ## 1.14.3 (November 11, 2026)
 
 BREAKING CHANGES:
