@@ -39,16 +39,6 @@ input CreateExemptionInput {
   description: String
   akas: [String!]
   tags: JSON
-  resourceFilter: String
-  resourceFilterId: ID
-  effect: ExemptionEffect!
-  reason: String!
-  expires: String
-  title: String
-  description: String
-  akas: [String!]
-  tags: JSON
-  guardrails: [ID!]!
   notificationPlanId: ID
 }
 
@@ -357,20 +347,6 @@ type Exemption {
   resourceFilterId: ID
   title: String
   turbot: TurbotResourceMetadata!
-type Exemption {
-  title: String
-  description: String
-  tags: Scalar
-  resourceFilter: String
-  resourceFilterId: ID
-  effect: String
-  reason: String
-  expires: String
-  turbot: TurbotResourceMetadata!
-  guardrails(filter: [String], paging: String): Guardrails
-  typedFilter: TypedFilter
-  notificationPlan: NotificationPlan
-  data: Scalar
 }
 
 enum ExemptionEffect {
@@ -451,11 +427,6 @@ input GuardrailSettingInput {
 type GuardrailType {
   policyTypes: PolicyTypes
   uri: String!
-}
-
-type Guardrails {
-  items: [Guardrail]
-  paging: ListPaging
 }
 
 input InstallModInput {
@@ -838,16 +809,6 @@ input UpdateExemptionInput {
   description: String
   akas: [String!]
   tags: JSON
-  resourceFilter: String
-  resourceFilterId: ID
-  effect: ExemptionEffect
-  reason: String
-  expires: String
-  title: String
-  description: String
-  akas: [String!]
-  tags: JSON
-  guardrails: [ID!]
   notificationPlanId: ID
 }
 

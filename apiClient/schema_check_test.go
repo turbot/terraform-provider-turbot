@@ -35,7 +35,6 @@ func withProperties(builder func([]interface{}) string, properties []interface{}
 
 var documentBuilders = map[string]func() []string{
 	"activateGrantMutation":                   one(activateGrantMutation),
-	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGoogleDirectoryMutation":           withProperties(createGoogleDirectoryMutation, googleDirectoryProperties),
 	"createGrantMutation":                     one(createGrantMutation),
 	"createExemptionMutation":                 one(createExemptionMutation),
