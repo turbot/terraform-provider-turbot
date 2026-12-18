@@ -29,6 +29,16 @@ type ControlType {
 }
 
 input CreateExemptionInput {
+  effect: ExemptionEffect!
+  reason: String!
+  guardrails: [ID!]!
+  resourceFilter: String
+  resourceFilterId: ID
+  expires: String
+  title: String
+  description: String
+  akas: [String!]
+  tags: JSON
   resourceFilter: String
   resourceFilterId: ID
   effect: ExemptionEffect!
@@ -167,6 +177,20 @@ input CreatePolicySettingInput {
   force: Boolean
 }
 
+input CreateProfileInput {
+  directory: ID!
+  status: ProfileStatus!
+  profileId: String!
+  title: String!
+  email: String!
+  displayName: String!
+  givenName: String!
+  familyName: String!
+  picture: String
+  externalId: String
+  tags: Scalar
+}
+
 input CreateResourceInput {
   type: ID!
   data: Scalar!
@@ -193,6 +217,9 @@ input CreateSamlDirectoryInput {
   allowGroupSyncing: Boolean
   profileGroupsAttribute: String
   groupFilter: String
+  requiredSignedAuthenticationResponse: Boolean
+  requiredSignedAssertionResponse: Boolean
+  strictAudienceValidation: Boolean
   tags: Scalar
 }
 
@@ -265,6 +292,30 @@ input DeletePolicySettingInput {
   force: Boolean
 }
 
+input DeleteGoogleDirectoryInput {
+  id: ID!
+}
+
+input DeleteLdapDirectoryInput {
+  id: ID!
+}
+
+input DeleteLocalDirectoryInput {
+  id: ID!
+}
+
+input DeleteProfileInput {
+  id: ID!
+}
+
+input DeleteSamlDirectoryInput {
+  id: ID!
+}
+
+input DeleteTurbotDirectoryInput {
+  id: ID!
+}
+
 input DeleteResourceInput {
   id: ID!
 }
@@ -292,6 +343,20 @@ enum DirectoryStatus {
   INACTIVE
 }
 
+# The exemption types are not in the cut Guardrails schema this file began as. They are what the turbot_exemption
+# resource sends and reads: effect goes in as the enum and is read back in lower case with spaces ("enforce if new"),
+# and notificationPlanId is taken only by a server that has notification plans.
+type Exemption {
+  data: Scalar
+  description: String
+  effect: String
+  expires: String
+  guardrails(paging: String): GuardrailList
+  reason: String
+  resourceFilter: String
+  resourceFilterId: ID
+  title: String
+  turbot: TurbotResourceMetadata!
 type Exemption {
   title: String
   description: String
@@ -353,6 +418,11 @@ input GuardrailActionInput {
   valueSource: String
   templateInput: Scalar
   template: String
+}
+
+type GuardrailList {
+  items: [Guardrail!]!
+  paging: ListPaging
 }
 
 input GuardrailModeInput {
@@ -449,6 +519,7 @@ type Mutation {
   createNotificationPlan(input: CreateNotificationPlanInput!): NotificationPlan
   createNotificationTemplate(input: CreateNotificationTemplateInput!): NotificationTemplate
   createPolicySetting(input: CreatePolicySettingInput!): PolicySetting
+  createProfile(input: CreateProfileInput!): Resource!
   createResource(input: CreateResourceInput!): Resource
   createSamlDirectory(input: CreateSamlDirectoryInput!): Resource!
   createSmartFolder(input: CreateSmartFolderInput!): SmartFolder
@@ -457,14 +528,20 @@ type Mutation {
   createWatch(input: CreateWatchInput!): Watch
   deactivateGrant(input: DeactivateGrantInput!): ActiveGrant
   deleteExemption(input: DeleteExemptionInput!): Exemption
+  deleteGoogleDirectory(input: DeleteGoogleDirectoryInput!): Resource!
   deleteGrant(input: DeleteGrantInput!): Grant
   deleteGroupProfile(input: DeleteGroupProfileInput!): Resource!
   deleteGuardrail(input: DeleteGuardrailInput!): Guardrail
+  deleteLdapDirectory(input: DeleteLdapDirectoryInput!): Resource!
+  deleteLocalDirectory(input: DeleteLocalDirectoryInput!): Resource!
   deleteNotificationPlan(input: DeleteNotificationPlanInput!): NotificationPlan
   deleteNotificationTemplate(input: DeleteNotificationTemplateInput!): NotificationTemplate
   deletePolicySetting(input: DeletePolicySettingInput!): PolicySetting
+  deleteProfile(input: DeleteProfileInput!): Resource!
   deleteResource(input: DeleteResourceInput!): Resource
+  deleteSamlDirectory(input: DeleteSamlDirectoryInput!): Resource!
   deleteSmartFolder(input: DeleteSmartFolderInput!): Resource
+  deleteTurbotDirectory(input: DeleteTurbotDirectoryInput!): Resource!
   deleteTypedFilter(input: DeleteTypedFilterInput!): TypedFilter
   deleteWatch(input: DeleteWatchInput!): Watch
   detachSmartFolders(input: DetachSmartFolderInput!): SmartFolder
@@ -484,6 +561,7 @@ type Mutation {
   updateNotificationPlan(input: UpdateNotificationPlanInput!): NotificationPlan
   updateNotificationTemplate(input: UpdateNotificationTemplateInput!): NotificationTemplate
   updatePolicySetting(input: UpdatePolicySettingInput!): PolicySetting
+  updateProfile(input: UpdateProfileInput!): Resource!
   updateResource(input: UpdateResourceInput!): Resource
   updateSamlDirectory(input: UpdateSamlDirectoryInput!): Resource!
   updateSmartFolder(input: UpdateSmartFolderInput!): SmartFolder
@@ -750,6 +828,16 @@ input UnmuteControlInput {
 
 input UpdateExemptionInput {
   id: ID!
+  effect: ExemptionEffect
+  reason: String
+  guardrails: [ID!]
+  resourceFilter: String
+  resourceFilterId: ID
+  expires: String
+  title: String
+  description: String
+  akas: [String!]
+  tags: JSON
   resourceFilter: String
   resourceFilterId: ID
   effect: ExemptionEffect
@@ -874,6 +962,18 @@ input UpdatePolicySettingInput {
   force: Boolean
 }
 
+input UpdateProfileInput {
+  id: ID!
+  status: ProfileStatus
+  title: String
+  email: String
+  displayName: String
+  givenName: String
+  familyName: String
+  picture: String
+  tags: Scalar
+}
+
 input UpdateResourceInput {
   id: ID!
   parent: ID
@@ -900,6 +1000,9 @@ input UpdateSamlDirectoryInput {
   allowGroupSyncing: Boolean
   profileGroupsAttribute: String
   groupFilter: String
+  requiredSignedAuthenticationResponse: Boolean
+  requiredSignedAssertionResponse: Boolean
+  strictAudienceValidation: Boolean
   tags: Scalar
 }
 

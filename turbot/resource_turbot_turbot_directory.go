@@ -22,6 +22,12 @@ func resourceTurbotTurbotDirectory() *schema.Resource {
 		Update: resourceTurbotTurbotDirectoryUpdate,
 		Delete: resourceTurbotTurbotDirectoryDelete,
 		Exists: resourceTurbotTurbotDirectoryExists,
+		// Guardrails has no field to update the profile id template or the server of a directory with.
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("Turbot directory", "profile_id_template", "server"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("Turbot directory", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotTurbotDirectoryImport,
 		},
@@ -89,12 +95,10 @@ func resourceTurbotTurbotDirectoryCreate(d *schema.ResourceData, meta interface{
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(turbotDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(turbotDirectory.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(turbotDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign properties coming back from create graphQl API
 	d.Set("parent", turbotDirectory.Turbot.ParentId)
 	d.Set("title", turbotDirectory.Title)
@@ -132,6 +136,7 @@ func resourceTurbotTurbotDirectoryUpdate(d *schema.ResourceData, meta interface{
 	client := meta.(*apiClient.Client)
 	// build mutation payload
 	input := mapFromResourceData(d, getTurbotDirectoryUpdateProperties())
+	setMergedTags(d, input)
 	input["id"] = d.Id()
 
 	// do update
@@ -158,7 +163,7 @@ func resourceTurbotTurbotDirectoryImport(d *schema.ResourceData, meta interface{
 func resourceTurbotTurbotDirectoryDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteTurbotDirectory(id)
 	if err != nil {
 		return err
 	}

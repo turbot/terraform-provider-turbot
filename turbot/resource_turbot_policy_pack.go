@@ -22,6 +22,12 @@ func resourceTurbotPolicyPack() *schema.Resource {
 		Update: resourceTurbotPolicyPackUpdate,
 		Delete: resourceTurbotPolicyPackDelete,
 		Exists: resourceTurbotPolicyPackExists,
+		// Guardrails has no field to update the parent of a policy pack with.
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("policy pack", "parent"),
+			// Guardrails ignores an empty value for the description.
+			refuseRemoval("policy pack", "description"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotPolicyPackImport,
 		},
@@ -54,6 +60,8 @@ func resourceTurbotPolicyPack() *schema.Resource {
 			"filter": {
 				Type:     schema.TypeString,
 				Optional: true,
+				// Still sent when set, so a configuration that has it keeps working.
+				Deprecated: "filter is not supported for policy packs and will be removed in a later version. Use turbot_policy_pack_attachment to attach a policy pack to a resource.",
 			},
 			"tags": {
 				Type:     schema.TypeMap,
@@ -90,7 +98,7 @@ func resourceTurbotPolicyPackCreate(d *schema.ResourceData, meta interface{}) er
 	// assign the id
 	d.SetId(policyPack.Turbot.Id)
 	// TODO Remove Read call once schema changes are In.
-	return resourceTurbotPolicyPackRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotPolicyPackRead)
 }
 
 func resourceTurbotPolicyPackUpdate(d *schema.ResourceData, meta interface{}) error {
@@ -99,6 +107,8 @@ func resourceTurbotPolicyPackUpdate(d *schema.ResourceData, meta interface{}) er
 
 	// build map of folder properties
 	input := mapFromResourceData(d, getPolicyPackUpdateProperties())
+	// An update replaces the tags a pack holds, so removing the last one sends an empty map.
+	clearedTags(d, input)
 	input["id"] = id
 
 	_, err := client.UpdateSmartFolder(input)

@@ -93,12 +93,10 @@ func resourceTurbotFileCreate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(turbotMetadata.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the file exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(turbotMetadata.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(turbotMetadata.ParentId, "parent_akas", d, meta)
 	// save the formatted data: this is to ensure the acceptance tests behave in a consistent way regardless of the ordering of the json data
 	d.Set("content", helpers.FormatJson(d.Get("content").(string)))
 	d.Set("title", title)
@@ -140,6 +138,9 @@ func resourceTurbotFileRead(d *schema.ResourceData, meta interface{}) error {
 	}
 	// assign results back into ResourceData
 	d.Set("parent", resource.Turbot.ParentId)
+	// read back the tags and akas the configuration names, so one changed or removed outside Terraform shows in the plan
+	setConfiguredTags(d, resource.Turbot.Tags)
+	setConfiguredAkas(d, resource.Turbot.Akas)
 	return nil
 }
 
@@ -153,11 +154,9 @@ func resourceTurbotFileUpdate(d *schema.ResourceData, meta interface{}) error {
 		return err
 	}
 
-	input["data"], err = helpers.JsonStringToMap(d.Get("content").(string))
-	if err != nil {
-		return err
-	}
 	input["id"] = id
+	// A tag that was dropped goes as null, as it does for every other resource whose update takes tags.
+	setMergedTags(d, input)
 
 	// Check if parent actually changed
 	oldParent, newParent := d.GetChange("parent")

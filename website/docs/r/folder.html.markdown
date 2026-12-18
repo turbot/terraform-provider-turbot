@@ -54,8 +54,8 @@ The following arguments are supported:
 - `description` - (Required) Brief description of the purpose and details of the folder.
 - `parent` - (Required) ID or `aka` of the parent resource.
 - `title` - (Required) Short descriptive name for the folder. This appears as the folder name in the Turbot Guardrails Console.
-- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this folder.
-- `akas` - (Optional) Unique identifier of the resource.
+- `tags` - (Optional) Labels that can be used to manage, group, categorize, search, and save metadata for this folder. An update adds and changes tags, and removes one that the configuration no longer has.
+- `akas` - (Optional) Unique identifier of the resource. Removing all of them clears them.
 
 ## Attributes Reference
 

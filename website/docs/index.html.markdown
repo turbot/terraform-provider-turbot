@@ -86,6 +86,20 @@ You can provide your credentials via `TURBOT_ACCESS_KEY`, `TURBOT_SECRET_KEY` an
     export TURBOT_WORKSPACE=https://example.com
    ```
 
+### Order of lookup
+
+The provider looks up the access key, the secret key and the workspace one value at a time. A value in the provider block always wins for the argument it sets. What the block leaves out comes from the first of these that has it:
+
+1. The profile named by the block's `profile` argument.
+2. The environment variables `TURBOT_ACCESS_KEY` and `TURBOT_SECRET_KEY` (together) and `TURBOT_WORKSPACE`.
+3. The profile named by the `TURBOT_PROFILE` environment variable, else the profile called `default`.
+
+The profiles are read from the credentials file: the block's `credentials_file`, else the `TURBOT_SHARED_CREDENTIALS_FILE` environment variable, else `~/.config/turbot/credentials.yml`.
+
+The access key and the secret key always come from the same source, never one from each. A provider block that sets only one of them is an error that names the missing one. The environment counts as a source of keys only when both `TURBOT_ACCESS_KEY` and `TURBOT_SECRET_KEY` are set, and, when the block sets no `workspace`, `TURBOT_WORKSPACE` as well.
+
+For example, with `workspace = "prod.example.com"` in the block and the keys in the environment, the provider connects to `prod.example.com` with the keys from the environment, even if `TURBOT_WORKSPACE` names another workspace. With only `workspace` in the block and no keys in the environment, it uses the keys of the profile in `TURBOT_PROFILE`, else of the `default` profile.
+
 ## Argument Reference
 
 The following arguments are used:
@@ -94,5 +108,5 @@ The following arguments are used:
 * `access_key` - Turbot Guardrails access key, e.g. `1wxxxxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxe6`. May also be set via the `TURBOT_ACCESS_KEY` environment variable.
 * `secret_key` - Turbot Guardrails secret key, e.g. `b90xxxxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxnp`. May also be set via the `TURBOT_SECRET_KEY` environment variable.
 * `profile`    - Turbot Guardrails workspace profile, e.g. `testProfile`. May also be set via the `TURBOT_PROFILE` environment variable.
-* `credentials_file`    - Turbot Guardrails shared credentials path, e.g. `user/testUser/{{credential_file_path}}`. May also be set via the `TURBOT_SHARED_CREDENTIALS_PATH` environment variable.
+* `credentials_file`    - Turbot Guardrails shared credentials path, e.g. `user/testUser/{{credential_file_path}}`. May also be set via the `TURBOT_SHARED_CREDENTIALS_FILE` environment variable.
 * `request_timeout`    - Maximum duration for a single Guardrails API request, as a Go duration string, e.g. `"30s"`, `"10m"`. Defaults to `15m`. Raise it if you manage resources whose operations legitimately run long (for example large harvests); an exhausted timeout fails the request rather than hanging the apply indefinitely.

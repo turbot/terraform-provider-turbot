@@ -8,6 +8,15 @@ import (
 	"strings"
 )
 
+// ldapArgumentsThatCannotBeRemoved are the optional arguments Guardrails ignores or rejects an empty value for, so that
+// removing one from the configuration is refused at plan time.
+var ldapArgumentsThatCannotBeRemoved = []string{
+	"description", "tls_server_certificate", "connectivity_test_filter", "disabled_group_filter", "disabled_user_filter",
+	"group_member_of_attribute", "group_membership_attribute", "group_object_filter", "group_search_filter",
+	"user_canonical_name_attribute", "user_display_name_attribute", "user_email_attribute", "user_family_name_attribute",
+	"user_given_name_attribute", "user_match_filter", "user_object_filter", "user_search_filter",
+}
+
 // input properties which must be passed to a create/update call
 var ldapDirectoryInputProperties = []interface{}{
 	"title",
@@ -56,6 +65,13 @@ func resourceTurbotLdapDirectory() *schema.Resource {
 		Update: resourceTurbotLdapDirectoryUpdate,
 		Delete: resourceTurbotLdapDirectoryDelete,
 		Exists: resourceTurbotLdapDirectoryExists,
+		// Guardrails has no field to update the parent, the profile id template or the group profile id template of a
+		// directory with.
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("LDAP directory", "parent", "profile_id_template", "group_profile_id_template"),
+			// Guardrails ignores or rejects an empty value for these. group_sync_filter takes one and is not here.
+			refuseRemoval("LDAP directory", ldapArgumentsThatCannotBeRemoved...),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotLdapDirectoryImport,
 		},
@@ -230,12 +246,10 @@ func resourceTurbotLdapDirectoryCreate(d *schema.ResourceData, meta interface{})
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(ldapDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(ldapDirectory.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(ldapDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign result back into ResourceData
 	d.Set("parent", ldapDirectory.Turbot.ParentId)
 	d.Set("title", ldapDirectory.Title)
@@ -300,7 +314,15 @@ func resourceTurbotLdapDirectoryUpdate(d *schema.ResourceData, meta interface{})
 
 	// build mutation payload
 	input := mapFromResourceData(d, getLdapDirectoryUpdateProperties())
+	setBooleans(d, input, "tls_enabled", "reject_unauthorized")
+	setMergedTags(d, input)
+	clearedStrings(d, input, "group_sync_filter")
 	input["id"] = d.Id()
+	// mapFromResourceData sends only the arguments that hold a value, so a list that was emptied or removed is not
+	// sent and Guardrails would keep the old one. Guardrails accepts an empty list: send it.
+	if d.HasChange("user_search_attributes") && len(d.Get("user_search_attributes").([]interface{})) == 0 {
+		input["userSearchAttributes"] = []interface{}{}
+	}
 	// do update
 	ldapDirectory, err := client.UpdateLdapDirectory(input)
 	if err != nil {

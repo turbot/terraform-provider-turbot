@@ -107,12 +107,10 @@ func resourceTurbotResourceCreate(d *schema.ResourceData, meta interface{}) erro
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(turbotMetadata.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the resource exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(turbotMetadata.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(turbotMetadata.ParentId, "parent_akas", d, meta)
 	// save the formatted data: this is to ensure the acceptance tests behave in a consistent way regardless of the ordering of the json data
 	if data, ok := d.GetOk("data"); ok {
 		d.Set("data", helpers.FormatJson(data.(string)))
@@ -181,6 +179,8 @@ func resourceTurbotResourceRead(d *schema.ResourceData, meta interface{}) error 
 	d.Set("parent", resource.Turbot.ParentId)
 	d.Set("type", resource.Type.Uri)
 	d.Set("tags", resource.Turbot.Tags)
+	// read back the akas the configuration names, so one removed outside Terraform shows in the plan
+	setConfiguredAkas(d, resource.Turbot.Akas)
 	return nil
 }
 
@@ -194,6 +194,8 @@ func resourceTurbotResourceUpdate(d *schema.ResourceData, meta interface{}) erro
 	if err != nil {
 		return err
 	}
+	// Guardrails merges tags, so a tag that was dropped goes as null.
+	setMergedTags(d, input)
 	// Identify data property (data/full_data)
 	var dataProperty string
 	var ok bool
@@ -217,6 +219,12 @@ func resourceTurbotResourceUpdate(d *schema.ResourceData, meta interface{}) erro
 	}
 	if ok {
 		input["metadata"], err = buildUpdatePayloadForMetadata(d, metaProperty)
+		if err != nil {
+			return err
+		}
+	} else if removed := removedMetadataArgument(d); removed != "" {
+		// the configuration no longer has metadata: send every key it held as null, which is how Guardrails removes it
+		input["metadata"], err = buildUpdatePayloadForMetadata(d, removed)
 		if err != nil {
 			return err
 		}
@@ -271,21 +279,25 @@ func buildResourceInput(d *schema.ResourceData, properties []interface{}) (map[s
 	var ok bool
 	var dataString, metaDataString interface{}
 	input := mapFromResourceData(d, properties)
-	if dataString, ok = d.GetOk("data"); !ok {
-		dataString, ok = d.GetOk("full_data")
+	dataKey := "data"
+	if dataString, ok = d.GetOk(dataKey); !ok {
+		dataKey = "full_data"
+		dataString, ok = d.GetOk(dataKey)
 	}
 	if ok {
 		if input["data"], err = helpers.JsonStringToMap(dataString.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal data: \n%s\nerror: %s", dataString, err.Error())
+			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal %s: \n%s\nerror: %s", dataKey, dataString, err.Error())
 		}
 	}
 	// convert metadata from json string to map (if present)
-	if metaDataString, ok = d.GetOk("metadata"); !ok {
-		metaDataString, ok = d.GetOk("full_metadata")
+	metaKey := "metadata"
+	if metaDataString, ok = d.GetOk(metaKey); !ok {
+		metaKey = "full_metadata"
+		metaDataString, ok = d.GetOk(metaKey)
 	}
 	if ok {
 		if input["metadata"], err = helpers.JsonStringToMap(metaDataString.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal data: \n%s\nerror: %s", dataString, err.Error())
+			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal %s: \n%s\nerror: %s", metaKey, metaDataString, err.Error())
 		}
 	}
 	return input, nil
@@ -368,6 +380,17 @@ func buildUpdatePayloadForData(d *schema.ResourceData, client *apiClient.Client,
 	return dataMap, nil
 }
 
+// removedMetadataArgument is the metadata argument (metadata or full_metadata) the state holds and the configuration
+// no longer has, or an empty string when neither was removed.
+func removedMetadataArgument(d *schema.ResourceData) string {
+	for _, key := range []string{"metadata", "full_metadata"} {
+		if old, _ := d.GetChange(key); old.(string) != "" {
+			return key
+		}
+	}
+	return ""
+}
+
 func buildUpdatePayloadForMetadata(d *schema.ResourceData, key string) (map[string]interface{}, error) {
 	metaData, err := markPropertiesForDeletion(d, key)
 	if err != nil {
@@ -380,26 +403,40 @@ func markPropertiesForDeletion(d *schema.ResourceData, key string) (map[string]i
 	var oldContent, newContent map[string]interface{}
 	var err error
 	// fetch old(state-file) and new(config) content
-	if old, new := d.GetChange(key); old != nil {
-		if oldContent, err = helpers.JsonStringToMap(old.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal content: \n%s\nerror: %s", old.(string), err.Error())
-		}
-		if newContent, err = helpers.JsonStringToMap(new.(string)); err != nil {
-			return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal content: \n%s\nerror: %s", new.(string), err.Error())
-		}
-		// extract keys from old content not in new
-		excludeContentProperties := helpers.GetOldMapProperties(oldContent, newContent)
-		for _, key := range excludeContentProperties {
-			// set keys of old content to `nil` in new content
-			// any property which doesn't exist in config is set to nil
-			// NOTE: for folder we cannot currently delete the description property
-			shouldDelete := !(getResourceType(d.Get("type").(string)) == "folder" && key == "description")
-			if _, ok := oldContent[key.(string)]; ok && shouldDelete {
-				newContent[key.(string)] = nil
-			}
+	old, new := d.GetChange(key)
+	// the state holds no value for the argument when the resource was imported, or when the argument is new (metadata
+	// added to a resource made without it, or data switched to full_data): every key in the new value is then new
+	if oldContent, err = jsonObjectOrEmpty(key, old.(string)); err != nil {
+		return nil, err
+	}
+	if newContent, err = jsonObjectOrEmpty(key, new.(string)); err != nil {
+		return nil, err
+	}
+	// extract keys from old content not in new
+	excludeContentProperties := helpers.GetOldMapProperties(oldContent, newContent)
+	for _, property := range excludeContentProperties {
+		// set keys of old content to `nil` in new content
+		// any property which doesn't exist in config is set to nil
+		// NOTE: for folder we cannot currently delete the description property
+		shouldDelete := !(getResourceType(d.Get("type").(string)) == "folder" && property == "description")
+		if _, ok := oldContent[property.(string)]; ok && shouldDelete {
+			newContent[property.(string)] = nil
 		}
 	}
 	return newContent, nil
+}
+
+// jsonObjectOrEmpty reads the value of a JSON argument as an object. A value that is not set is the empty object,
+// where an empty string is not JSON. Anything else that is not a JSON object is an error naming the argument.
+func jsonObjectOrEmpty(argument, value string) (map[string]interface{}, error) {
+	if value == "" {
+		return map[string]interface{}{}, nil
+	}
+	content, err := helpers.JsonStringToMap(value)
+	if err != nil {
+		return nil, fmt.Errorf("error build resource mutation input, failed to unmarshal %s: \n%s\nerror: %s", argument, value, err.Error())
+	}
+	return content, nil
 }
 
 // - get properties for a given key from config

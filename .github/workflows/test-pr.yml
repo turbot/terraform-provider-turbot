@@ -1,0 +1,95 @@
+# The test for a PR into develop. The develop branch rule requires the `test-pr` check.
+#
+# `test-pr` is a plain job of this file, not a call to another workflow: GitHub would name a called
+# job's check `test-pr / <job>`. It always runs (`if: always()`), because a job skipped by its `if:`
+# reports success to a required check. It fails when a job it needs failed or was cancelled. Its
+# `needs` lists every other job here, so a new check joins the gate by being listed there.
+
+name: test-pr
+
+on:
+  pull_request:
+    branches: [develop]
+  # Also test develop after each merge. Two pull requests that pass alone can still break it together.
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: vet and unit tests (${{ matrix.platform }})
+    env:
+      GOFLAGS: "-mod=vendor"
+      # No TURBOT_* credentials here on purpose. This job runs `make vet` and `make test`, and
+      # `make test` is unit tests only - the acceptance tests self-skip without TF_ACC=1, which
+      # only `make testacc` sets. Injecting live workspace credentials into every matrix leg was
+      # standing exposure for no benefit. If acceptance tests are wanted in CI they belong in a
+      # separate workflow scoped to a GitHub Environment with required reviewers and a throwaway
+      # workspace, not in the unit-test matrix on every PR.
+    strategy:
+      # without this a single platform failing cancels the others, which masks whether the
+      # failure is platform-specific
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 30
+    steps:
+      # if we don't do this, `gofmt` will want to rewrite all Go files due to bad line endings,
+      # because Git will convert all line endings to CRLF when cloning on windows
+      - name: Set Git to use Linux-style line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Go version is go.mod's `toolchain` line, the one the release is built with.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Vet
+        run: make vet
+
+      - name: Test
+        run: make test
+
+  # The race detector has never run in CI. Since #247 the provider carries a package-level keyed
+  # mutex, a sync.Map and per-target write serialisation, so a data race there would be a real
+  # user-facing bug that `make test` (no -race) cannot catch. -race roughly doubles runtime, so it
+  # runs once on ubuntu rather than across the full platform matrix - a race is not platform-specific.
+  race:
+    name: race detector
+    env:
+      GOFLAGS: "-mod=vendor"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Race
+        run: make race
+
+  test-pr:
+    name: test-pr
+    if: always()
+    needs: [test, race]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = false ] || exit 1

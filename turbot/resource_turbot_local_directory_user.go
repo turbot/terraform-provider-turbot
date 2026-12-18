@@ -17,6 +17,8 @@ func resourceTurbotLocalDirectoryUser() *schema.Resource {
 		Update: resourceTurbotLocalDirectoryUserUpdate,
 		Delete: resourceTurbotLocalDirectoryUserDelete,
 		Exists: resourceTurbotLocalDirectoryUserExists,
+		// Guardrails ignores an empty value for these.
+		CustomizeDiff: refuseRemoval("local directory user", "given_name", "middle_name", "family_name", "picture"),
 		Importer: &schema.ResourceImporter{ //need to understand
 			State: resourceTurbotLocalDirectoryUserImport,
 		},
@@ -102,12 +104,10 @@ func resourceTurbotLocalDirectoryUserCreate(d *schema.ResourceData, meta interfa
 	if err != nil {
 		return err
 	}
-	// set parent_akas property by loading parent resource and fetching the akas
-	if err := storeAkas(localDirectoryUser.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the user exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(localDirectoryUser.Turbot.Id)
+	// set parent_akas property by loading parent resource and fetching the akas
+	storeAkasOfNewObject(localDirectoryUser.Turbot.ParentId, "parent_akas", d, meta)
 
 	d.Set("parent", localDirectoryUser.Parent)
 	d.Set("title", localDirectoryUser.Title)
@@ -128,6 +128,8 @@ func resourceTurbotLocalDirectoryUserUpdate(d *schema.ResourceData, meta interfa
 	input := mapFromResourceData(d, localDirectoryUserInputProperties)
 	input["data"] = mapFromResourceData(d, localDirectoryUserDataProperties)
 	input["id"] = d.Id()
+	// Guardrails merges tags, so a tag that was dropped goes as null.
+	setMergedTags(d, input)
 
 	// do update
 	localDirectoryUser, err := client.UpdateLocalDirectoryUserResource(input)

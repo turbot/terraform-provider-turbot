@@ -38,6 +38,7 @@ var documentBuilders = map[string]func() []string{
 	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGoogleDirectoryMutation":           withProperties(createGoogleDirectoryMutation, googleDirectoryProperties),
 	"createGrantMutation":                     one(createGrantMutation),
+	"createExemptionMutation":                 one(createExemptionMutation),
 	"createGroupProfileMutation":              withProperties(createGroupProfileMutation, groupProfileProperties),
 	"createGuardrailMutation":                 one(createGuardrailMutation),
 	"createLdapDirectoryMutation":             withProperties(createLdapDirectoryMutation, ldapDirectoryProperties),
@@ -45,6 +46,7 @@ var documentBuilders = map[string]func() []string{
 	"createNotificationPlanMutation":          one(createNotificationPlanMutation),
 	"createNotificationTemplateMutation":      one(createNotificationTemplateMutation),
 	"createPolicySettingMutation":             one(createPolicySettingMutation),
+	"createProfileMutation":                   withProperties(createProfileMutation, profileProperties),
 	"createResourceMutation":                  withProperties(createResourceMutation, folderProperties),
 	"createSamlDirectoryMutation":             withProperties(createSamlDirectoryMutation, samlDirectoryProperties),
 	"createSmartFolderAttachmentMutation":     one(createSmartFolderAttachmentMutation),
@@ -54,15 +56,20 @@ var documentBuilders = map[string]func() []string{
 	"createWatchMutation":                     one(createWatchMutation),
 	"deactivateGrantMutation":                 one(deactivateGrantMutation),
 	"deleteExemptionMutation":                 one(deleteExemptionMutation),
+	"deleteGoogleDirectoryMutation":           one(deleteGoogleDirectoryMutation),
 	"deleteGrantMutation":                     one(deleteGrantMutation),
 	"deleteGroupProfileMutation":              one(deleteGroupProfileMutation),
 	"deleteGuardrailMutation":                 one(deleteGuardrailMutation),
 	"deleteLdapDirectory":                     one(deleteLdapDirectory),
+	"deleteLocalDirectoryMutation":            one(deleteLocalDirectoryMutation),
 	"deleteNotificationPlanMutation":          one(deleteNotificationPlanMutation),
 	"deleteNotificationTemplateMutation":      one(deleteNotificationTemplateMutation),
 	"deletePolicySettingMutation":             one(deletePolicySettingMutation),
+	"deleteProfileMutation":                   one(deleteProfileMutation),
 	"deleteResourceMutation":                  one(deleteResourceMutation),
+	"deleteSamlDirectoryMutation":             one(deleteSamlDirectoryMutation),
 	"deleteSmartFolderMutation":               one(deleteSmartFolderMutation),
+	"deleteTurbotDirectoryMutation":           one(deleteTurbotDirectoryMutation),
 	"deleteTypedFilterMutation":               one(deleteTypedFilterMutation),
 	"deleteWatchMutation":                     one(deleteWatchMutation),
 	"detachSmartFolderAttachment":             one(detachSmartFolderAttachment),
@@ -120,6 +127,7 @@ var documentBuilders = map[string]func() []string{
 	"updateNotificationPlanMutation":     one(updateNotificationPlanMutation),
 	"updateNotificationTemplateMutation": one(updateNotificationTemplateMutation),
 	"updatePolicySettingMutation":        one(updatePolicySettingMutation),
+	"updateProfileMutation":              withProperties(updateProfileMutation, profileProperties),
 	"updateResourceMutation":             withProperties(updateResourceMutation, folderProperties),
 	"updateSamlDirectoryMutation":        withProperties(updateSamlDirectoryMutation, samlDirectoryProperties),
 	"updateSmartFolderMutation":          one(updateSmartFolderMutation),
@@ -259,4 +267,38 @@ func TestADocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
 	assert.Error(t, err, "the document is refused before any variables are made for it")
 	assert.Nil(t, variables)
 	assert.Contains(t, schemacheck.Check(document, map[string]interface{}{}).Error(), `Cannot query field "titel"`)
+}
+
+// The exemption documents are checked against the schema like every other: an input field it does not take, and an
+// effect it has no value for, are refused.
+func TestAnExemptionRequestTheSchemaRefusesFailsTheCheck(t *testing.T) {
+	document := createExemptionMutation()
+	valid := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "ENFORCE_IF_NEW", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b"}}
+	assert.NoError(t, schemacheck.Check(document, valid))
+
+	extra := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "CHECK", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b", "gracePeriod": "1d"}}
+	assert.Error(t, schemacheck.Check(document, extra))
+
+	wrongEffect := map[string]interface{}{"input": map[string]interface{}{
+		"effect": "enforce if new", "reason": "why", "guardrails": []interface{}{"1"}, "resourceFilter": "tags:a=b"}}
+	assert.Error(t, schemacheck.Check(document, wrongEffect))
+
+	noGuardrails := map[string]interface{}{"input": map[string]interface{}{"effect": "CHECK", "reason": "why"}}
+	assert.Error(t, schemacheck.Check(document, noGuardrails))
+}
+
+// The schema holds the exemption's types, so an exemption document with a field it lacks is refused rather than passed
+// for want of anything to compare it with.
+func TestAnExemptionDocumentWithAMisspelledFieldFailsTheCheck(t *testing.T) {
+	document := strings.Replace(readExemptionQuery(), "resourceFilterId", "resourceFiltreId", 1)
+	_, err := schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "resourceFiltreId" on type "Exemption"`)
+
+	document = strings.Replace(createExemptionMutation(), "createExemption", "createExemptions", 1)
+	_, err = schemacheck.MinimalVariables(document)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), `Cannot query field "createExemptions" on type "Mutation"`)
 }

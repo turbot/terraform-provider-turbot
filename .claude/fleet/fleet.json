@@ -40,11 +40,12 @@
         ]
       },
       {
-        "what": "what a release is built, signed and published with: the goreleaser config, whose hooks run in the release job with its signing key and token",
-        "paths": [".goreleaser.yml"]
+        "what": "what a release is built with: the goreleaser config, whose hooks run in the release job, and the Registry manifest",
+        "paths": [".goreleaser.yml", "terraform-registry-manifest.json"]
       }
     ]
   },
+  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router", "autoMerge": true },
   "chores": {
     "security-audit": {
       "when": "wed week 3",
@@ -54,7 +55,7 @@
         "Query building: every GraphQL document in apiClient/queries.go is constant and takes identifiers as variables, never by string interpolation, and the injection tests still hold that",
         "The HTTP client: TLS verification, the request timeout, and what an API error can carry back into Terraform's output",
         "Writes that change access: grants and grant activations, the local, LDAP, SAML and Google directories, profiles and mod installs, that each sends only what the configuration says, to the target it names",
-        "The release path: .github/workflows/release.yml and the reusable workflow it calls with the repo's secrets, .goreleaser.yml and its signing step, and the vendored dependencies the binary ships"
+        "The release path: Shipyard's release (.github/shipyard.yml and the fixed shipyard-release.yml), the release environment's signing key, .goreleaser.yml, which the release build runs, and the vendored dependencies the binary ships"
       ]
     }
   }

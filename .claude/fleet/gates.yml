@@ -162,11 +162,11 @@ kinds:
     show: [none]
     failfirst: none
 
-  # What a release is built, signed and published with, and two CI configs no service reads
-  # any more. No check reads them. A person merges a change to the release config
-  # (fleet.json, merge.cannotChange).
+  # What a release is built with: the goreleaser config and the Registry manifest. No check
+  # reads them; Shipyard's candidate build does. A person merges a change to the goreleaser
+  # config (fleet.json, merge.cannotChange).
   release-config:
-    paths: [".goreleaser.yml", ".hashibot.hcl", ".travis.yml"]
+    paths: [".goreleaser.yml", "terraform-registry-manifest.json"]
     show: [none]
     failfirst: none
 

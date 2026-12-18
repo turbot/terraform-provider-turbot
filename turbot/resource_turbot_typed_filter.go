@@ -64,7 +64,7 @@ func resourceTurbotTypedFilterCreate(d *schema.ResourceData, meta interface{}) e
 	}
 
 	d.SetId(typedFilter.Turbot.Id)
-	return resourceTurbotTypedFilterRead(d, meta)
+	return readNewObject(d, meta, resourceTurbotTypedFilterRead)
 }
 
 func resourceTurbotTypedFilterUpdate(d *schema.ResourceData, meta interface{}) error {

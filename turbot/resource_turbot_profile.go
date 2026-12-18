@@ -1,20 +1,55 @@
 package turbot
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/hashicorp/terraform/helper/schema"
 	"github.com/turbot/terraform-provider-turbot/apiClient"
 	"github.com/turbot/terraform-provider-turbot/errors"
-	"github.com/turbot/terraform-provider-turbot/helpers"
 )
 
-// properties which must be passed to a create/update call
-var profileInputProperties = []interface{}{"parent"}
-var profileDataProperties = []interface{}{"title", "status", "display_name", "given_name", "family_name", "email", "directory_pool_id", "profile_id", "middle_name", "picture", "external_id", "last_login_timestamp"}
+// What a profile sends. Guardrails 5.61 refuses the generic createResource and updateResource for a profile, so it has
+// its own mutations (createProfile, updateProfile, deleteProfile). They take these arguments and no others: not
+// middle_name, directory_pool_id or last_login_timestamp, which only Guardrails sets, and not parent, profile_id or
+// external_id on an update.
+const (
+	profileActive   = "Active"
+	profileInactive = "Inactive"
+)
 
-func getProfileUpdateProperties() []interface{} {
-	excludedProperties := []string{"profile_id"}
-	return helpers.RemoveProperties(profileDataProperties, excludedProperties)
+// the arguments createProfile takes, under the name each has in the input. The parent is the directory the profile is in.
+var profileCreateProperties = []interface{}{
+	map[string]string{"parent": "directory"},
+	"title", "profile_id", "email", "display_name", "given_name", "family_name", "picture", "external_id",
 }
+
+// the arguments updateProfile takes, besides the id and the status
+var profileUpdateProperties = []interface{}{"title", "email", "display_name", "given_name", "family_name", "picture"}
+
+// profileStatusInput is a status of the configuration in the enum Guardrails takes: ACTIVE or INACTIVE.
+func profileStatusInput(status string) string {
+	return strings.ToUpper(status)
+}
+
+// profileStatus is a status as the configuration spells it. Guardrails may give the enum (ACTIVE) or the word (Active).
+func profileStatus(status string) string {
+	switch strings.ToLower(status) {
+	case "active":
+		return profileActive
+	case "inactive":
+		return profileInactive
+	}
+	return status
+}
+
+func validateProfileStatus(v interface{}, k string) ([]string, []error) {
+	if status, _ := v.(string); status != profileActive && status != profileInactive {
+		return nil, []error{fmt.Errorf("%s must be %q or %q, got %q", k, profileActive, profileInactive, v)}
+	}
+	return nil, nil
+}
+
 func resourceTurbotProfile() *schema.Resource {
 	return &schema.Resource{
 		Create: resourceTurbotProfileCreate,
@@ -22,11 +57,23 @@ func resourceTurbotProfile() *schema.Resource {
 		Update: resourceTurbotProfileUpdate,
 		Delete: resourceTurbotProfileDelete,
 		Exists: resourceTurbotProfileExists,
+		// Guardrails has no field to update the directory, the profile id or the external id with. Nothing is replaced
+		// for the person, because replacing a profile deletes it and the grants it holds.
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("profile", "parent", "profile_id"),
+			// Guardrails never returns the external id, so Terraform holds what it was given. After an import it holds
+			// none, and the configured one goes into state with nothing sent.
+			refuseChangeOnceHeld("profile", "external_id"),
+			// Guardrails ignores an empty picture.
+			refuseRemoval("profile", "picture"),
+			// Guardrails sets these itself and no mutation takes them.
+			refuseUnheldValues("profile", "middle_name", "directory_pool_id", "last_login_timestamp"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotProfileImport,
 		},
 		Schema: map[string]*schema.Schema{
-			// aka of the parent resource
+			// aka of the parent resource, which is the directory the profile is in
 			"parent": {
 				Type:     schema.TypeString,
 				Required: true,
@@ -69,6 +116,7 @@ func resourceTurbotProfile() *schema.Resource {
 			"directory_pool_id": {
 				Type:     schema.TypeString,
 				Optional: true,
+				Computed: true,
 			},
 			"external_id": {
 				Type:     schema.TypeString,
@@ -77,19 +125,22 @@ func resourceTurbotProfile() *schema.Resource {
 			"last_login_timestamp": {
 				Type:     schema.TypeString,
 				Optional: true,
+				Computed: true,
 			},
 			"middle_name": {
 				Type:     schema.TypeString,
 				Optional: true,
+				Computed: true,
 			},
 			"picture": {
 				Type:     schema.TypeString,
 				Optional: true,
 			},
 			"status": {
-				Type:     schema.TypeString,
-				Optional: true,
-				Default:  "Active",
+				Type:         schema.TypeString,
+				Optional:     true,
+				Default:      profileActive,
+				ValidateFunc: validateProfileStatus,
 			},
 		},
 	}
@@ -101,11 +152,32 @@ func resourceTurbotProfileExists(d *schema.ResourceData, meta interface{}) (b bo
 	return client.ResourceExists(id)
 }
 
+// setProfileFromGuardrails puts what Guardrails holds for a profile into the ResourceData. Guardrails stores no field for
+// the external id, so a profile comes back without one, and the value Terraform holds stays.
+func setProfileFromGuardrails(d *schema.ResourceData, profile *apiClient.Profile) {
+	d.Set("parent", profile.Parent)
+	d.Set("title", profile.Title)
+	d.Set("status", profileStatus(profile.Status))
+	d.Set("email", profile.Email)
+	d.Set("profile_id", profile.ProfileId)
+	d.Set("display_name", profile.DisplayName)
+	d.Set("given_name", profile.GivenName)
+	d.Set("family_name", profile.FamilyName)
+	d.Set("picture", profile.Picture)
+	d.Set("middle_name", profile.MiddleName)
+	d.Set("directory_pool_id", profile.DirectoryPoolId)
+	d.Set("last_login_timestamp", profile.LastLoginTimestamp)
+	if profile.ExternalId != "" {
+		d.Set("external_id", profile.ExternalId)
+	}
+}
+
 func resourceTurbotProfileCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	// build mutation data
-	input := mapFromResourceData(d, profileInputProperties)
-	input["data"] = mapFromResourceData(d, profileDataProperties)
+	input := mapFromResourceData(d, profileCreateProperties)
+	status := d.Get("status").(string)
+	input["status"] = profileStatusInput(status)
 
 	// do create
 	profile, err := client.CreateProfile(input)
@@ -113,21 +185,22 @@ func resourceTurbotProfileCreate(d *schema.ResourceData, meta interface{}) error
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(profile.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the profile exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(profile.Turbot.Id)
+	// createProfile makes every profile Active, whatever status it is sent, so an inactive one is made so by an update.
+	if status == profileInactive && profileStatus(profile.Status) != profileInactive {
+		updated, err := client.UpdateProfile(map[string]interface{}{"id": profile.Turbot.Id, "status": profileStatusInput(status)})
+		if err != nil {
+			// What Guardrails holds is the truth the next plan compares with.
+			setProfileFromGuardrails(d, profile)
+			return fmt.Errorf("the profile %s was created, but making it %s failed: %s", profile.Turbot.Id, status, err)
+		}
+		profile = updated
+	}
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(profile.Turbot.ParentId, "parent_akas", d, meta)
 	// assign results back into ResourceData
-	d.Set("parent", profile.Parent)
-	d.Set("title", profile.Title)
-	d.Set("status", profile.Status)
-	d.Set("email", profile.Email)
-	d.Set("profile_id", profile.ProfileId)
-	d.Set("display_name", profile.DisplayName)
-	d.Set("given_name", profile.GivenName)
-	d.Set("family_name", profile.FamilyName)
+	setProfileFromGuardrails(d, profile)
 	return nil
 }
 
@@ -145,44 +218,38 @@ func resourceTurbotProfileRead(d *schema.ResourceData, meta interface{}) error {
 	}
 
 	// assign results back into ResourceData
-	d.Set("parent", profile.Parent)
-	d.Set("title", profile.Title)
-	d.Set("status", profile.Status)
-	d.Set("email", profile.Email)
-	d.Set("profile_id", profile.ProfileId)
-	d.Set("display_name", profile.DisplayName)
-	d.Set("given_name", profile.GivenName)
-	d.Set("family_name", profile.FamilyName)
-	d.Set("picture", profile.Picture)
-	d.Set("external_id", profile.ExternalId)
-	d.Set("middle_name", profile.MiddleName)
-	d.Set("family_name", profile.FamilyName)
-	d.Set("last_login_timestamp", profile.LastLoginTimestamp)
+	setProfileFromGuardrails(d, profile)
 	/// set parent_akas property by loading resource and fetching the akas
 	return storeAkas(profile.Turbot.ParentId, "parent_akas", d, meta)
 }
 
 func resourceTurbotProfileUpdate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
+
+	// The arguments updateProfile takes. A change to any other (the external id of an imported profile, which Guardrails
+	// does not store) sends nothing: the value is already in the ResourceData and so in state.
+	sent := false
+	for _, arg := range append([]interface{}{"status"}, profileUpdateProperties...) {
+		if d.HasChange(arg.(string)) {
+			sent = true
+		}
+	}
+	if !sent {
+		return nil
+	}
+
 	// build mutation data
-	input := mapFromResourceData(d, profileInputProperties)
-	input["data"] = mapFromResourceData(d, getProfileUpdateProperties())
+	input := mapFromResourceData(d, profileUpdateProperties)
+	input["status"] = profileStatusInput(d.Get("status").(string))
 	input["id"] = d.Id()
 
-	// do create
 	profile, err := client.UpdateProfile(input)
 	if err != nil {
 		return err
 	}
 
 	// assign results back into ResourceData
-	d.Set("parent", profile.Parent)
-	d.Set("title", profile.Title)
-	d.Set("status", profile.Status)
-	d.Set("email", profile.Email)
-	d.Set("given_name", profile.GivenName)
-	d.Set("family_name", profile.FamilyName)
-	d.Set("directory_pool_id", profile.DirectoryPoolId)
+	setProfileFromGuardrails(d, profile)
 	// set parent_akas property by loading resource and fetching the akas
 	return storeAkas(profile.Turbot.ParentId, "parent_akas", d, meta)
 }
@@ -190,7 +257,7 @@ func resourceTurbotProfileUpdate(d *schema.ResourceData, meta interface{}) error
 func resourceTurbotProfileDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteProfile(id)
 	if err != nil {
 		return err
 	}

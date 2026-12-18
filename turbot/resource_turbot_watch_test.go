@@ -2,6 +2,7 @@ package turbot
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform/helper/resource"
@@ -108,4 +109,73 @@ func testAccCheckWatchDestroy(s *terraform.State) error {
 	}
 
 	return nil
+}
+
+// description and handler are set by Guardrails and read back: the update has no field to send either with. A value in
+// the configuration is ignored, so it plans no change on create, after it and when it differs from what Guardrails
+// holds, and each one shows a deprecation warning.
+func TestWatchIgnoresDeprecatedArguments(t *testing.T) {
+	c := lifecycleCase{resource: "turbot_watch", read: "watch"}
+	f := c.server(t)
+	d := c.driver(t, f)
+	args := map[string]interface{}{
+		"resource": lifecycleParentID, "action": lifecycleAction, "filters": []interface{}{"title:a"},
+		"description": "set in the configuration", "handler": map[string]interface{}{"action": "tmod:@turbot/test#/action/types/other"},
+	}
+
+	warnings, errs := d.p.ValidateResource("turbot_watch", terraform.NewResourceConfigRaw(args))
+	if len(errs) > 0 {
+		t.Fatalf("the configuration is not valid: %v", errs)
+	}
+	for _, arg := range []string{"description", "handler"} {
+		found := false
+		for _, warning := range warnings {
+			found = found || strings.Contains(warning, arg) && strings.Contains(warning, "DEPRECATED")
+		}
+		if !found {
+			t.Errorf("setting %s shows no deprecation warning, the warnings are %q", arg, warnings)
+		}
+	}
+
+	state, err := d.create(args)
+	if err != nil {
+		t.Fatalf("create: %s", err)
+	}
+	if got := f.input("createWatch"); got["description"] != nil || got["handler"] != nil {
+		t.Errorf("the create sent description or handler: %v", got)
+	}
+	// What Guardrails holds is what the read brings back: the handler it built from the action, and no description.
+	if state.Attributes["handler.action"] != lifecycleAction || state.Attributes["description"] != "" {
+		t.Errorf("the state holds what the configuration said, not what Guardrails holds: %v", state.Attributes)
+	}
+	for _, step := range []struct {
+		name  string
+		state *terraform.InstanceState
+	}{{"after the apply", state}, {"after a read", mustRefresh(t, d, state)}} {
+		if diff := d.plan(step.state, args); !diff.Empty() {
+			t.Errorf("%s, the plan changes %v, want no change", step.name, changedAttributes(diff))
+		}
+	}
+	// A change to the arguments that are used still plans, and sends no description or handler.
+	changed := with(args, lifecycleChange{arg: "filters", value: []interface{}{"title:b"}})
+	diff := d.plan(state, changed)
+	if got := plannedArguments(diff); strings.Join(got, ",") != "filters" {
+		t.Fatalf("changing filters plans %v, want only filters", got)
+	}
+	f.forget()
+	if _, err := d.p.Apply(d.info, state, diff); err != nil {
+		t.Fatalf("update: %s", err)
+	}
+	if got := f.input("updateWatch"); got["description"] != nil || got["handler"] != nil || !jsonEqual(got["filters"], []interface{}{"title:b"}) {
+		t.Errorf("the update sent %v", got)
+	}
+}
+
+func mustRefresh(t *testing.T, d *lifecycleDriver, state *terraform.InstanceState) *terraform.InstanceState {
+	t.Helper()
+	refreshed, err := d.refresh(state)
+	if err != nil || refreshed == nil {
+		t.Fatalf("refresh: %v, %v", refreshed, err)
+	}
+	return refreshed
 }

@@ -15,6 +15,13 @@ import (
 // accepted, with its deprecation warning, but Guardrails has no such input and refuses a request that carries it.
 var samlDirectoryInputProperties = []interface{}{"title", "description", "status", "entry_point", "issuer", "certificate", "profile_id_template", "name_id_format", "sign_requests", "allow_idp_initiated_sso", "allow_group_syncing", "profile_groups_attribute", "group_filter", "signature_private_key", "signature_algorithm", "parent", "tags"}
 
+// the Boolean arguments, which the create and the update send whatever they hold: a false is a value to set
+var samlDirectoryBooleans = []string{"allow_idp_initiated_sso", "allow_group_syncing"}
+
+// the Boolean arguments that are Optional and Computed with no default: the create sends one the configuration sets, and
+// the update one the plan changes, false included. Guardrails keeps what it is not sent.
+var samlDirectoryOptionalBooleans = []string{"required_signed_authentication_response", "required_signed_assertion_response", "strict_audience_validation"}
+
 // exclude properties from input map to make a create call
 func getSamlDirectoryProperties() []interface{} {
 	excludedProperties := []string{"group_id_template", "tags", "profile_id_template"}
@@ -28,6 +35,12 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 		Update: resourceTurbotSamlDirectoryUpdate,
 		Delete: resourceTurbotSamlDirectoryDelete,
 		Exists: resourceTurbotSamlDirectoryExists,
+		// Guardrails has no field to update the profile id template of a directory with.
+		CustomizeDiff: customizeDiffs(
+			refuseChangeInPlace("SAML directory", "profile_id_template"),
+			// Guardrails ignores an empty value for these.
+			refuseRemoval("SAML directory", "description", "profile_groups_attribute"),
+		),
 		Importer: &schema.ResourceImporter{
 			State: resourceTurbotSamlDirectoryImport,
 		},
@@ -76,9 +89,12 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 				Type:     schema.TypeString,
 				Required: true,
 			},
+			// Computed, as sign_requests is, so a configuration that leaves it out plans no change whatever Guardrails
+			// holds, and an import brings it back.
 			"issuer": {
 				Type:     schema.TypeString,
 				Optional: true,
+				Computed: true,
 			},
 			"name_id_format": {
 				Type:     schema.TypeString,
@@ -114,6 +130,24 @@ func resourceTurbotSamlDirectory() *schema.Resource {
 				Type:     schema.TypeBool,
 				Optional: true,
 				Default:  false,
+			},
+			// The three checks Guardrails makes on a sign-in response. Computed with no default, so a configuration that
+			// leaves one out plans no change whatever Guardrails holds, and the first apply after an upgrade does not
+			// turn off a check someone turned on in the console.
+			"required_signed_authentication_response": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
+			"required_signed_assertion_response": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
+			"strict_audience_validation": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
 			},
 			"profile_groups_attribute": {
 				Type:     schema.TypeString,
@@ -152,6 +186,8 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 
 	input := mapFromResourceData(d, samlDirectoryInputProperties)
 	setSignRequestsInput(input)
+	setBooleans(d, input, samlDirectoryBooleans...)
+	setConfiguredBooleans(d, input, samlDirectoryOptionalBooleans...)
 	// set computed properties
 	input["status"] = "ACTIVE"
 	samlDirectory, err := client.CreateSamlDirectory(input)
@@ -159,18 +195,18 @@ func resourceTurbotSamlDirectoryCreate(d *schema.ResourceData, meta interface{})
 		return err
 	}
 
-	// set parent_akas property by loading parent resource and fetching the akas
-	if err := storeAkas(samlDirectory.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-	// assign the id
+	// assign the id first: the directory exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(samlDirectory.Turbot.Id)
+	// set parent_akas property by loading parent resource and fetching the akas
+	storeAkasOfNewObject(samlDirectory.Turbot.ParentId, "parent_akas", d, meta)
 	// assign Read query properties
 	d.Set("status", strings.ToUpper(samlDirectory.Status))
 	d.Set("parent", samlDirectory.Parent)
 	d.Set("title", samlDirectory.Title)
 	d.Set("description", samlDirectory.Description)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
+	setResponseChecks(d, samlDirectory)
 	return nil
 }
 
@@ -200,9 +236,11 @@ func resourceTurbotSamlDirectoryRead(d *schema.ResourceData, meta interface{}) e
 	d.Set("profile_id_template", samlDirectory.ProfileIdTemplate)
 	d.Set("entry_point", samlDirectory.EntryPoint)
 	d.Set("certificate", samlDirectory.Certificate)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
 	d.Set("allow_group_syncing", samlDirectory.AllowGroupSyncing)
 	d.Set("allow_idp_initiated_sso", samlDirectory.AllowIdpInitiatedSso)
+	setResponseChecks(d, samlDirectory)
 	d.Set("profile_groups_attribute", samlDirectory.ProfileGroupsAttribute)
 	d.Set("group_filter", samlDirectory.GroupFilter)
 	d.Set("tags", samlDirectory.Turbot.Tags)
@@ -214,6 +252,10 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 
 	input := mapFromResourceData(d, getSamlDirectoryProperties())
 	setSignRequestsInput(input)
+	setBooleans(d, input, samlDirectoryBooleans...)
+	setChangedBooleans(d, input, samlDirectoryOptionalBooleans...)
+	setMergedTags(d, input)
+	clearedStrings(d, input, "group_filter")
 	input["id"] = d.Id()
 
 	// update saml directory returns saml directory
@@ -226,7 +268,9 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 	d.Set("parent", samlDirectory.Parent)
 	d.Set("title", samlDirectory.Title)
 	d.Set("description", samlDirectory.Description)
+	d.Set("issuer", samlDirectory.Issuer)
 	setSigning(d, samlDirectory)
+	setResponseChecks(d, samlDirectory)
 	// set parent_akas property by loading parent resource and fetching the akas
 	return storeAkas(samlDirectory.Turbot.ParentId, "parent_akas", d, meta)
 }
@@ -234,7 +278,7 @@ func resourceTurbotSamlDirectoryUpdate(d *schema.ResourceData, meta interface{})
 func resourceTurbotSamlDirectoryDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteSamlDirectory(id)
 	if err != nil {
 		return err
 	}
@@ -267,6 +311,15 @@ func setSigning(d *schema.ResourceData, samlDirectory *apiClient.SamlDirectory) 
 	}
 	d.Set("sign_requests", signRequests)
 	d.Set("signature_algorithm", strings.ReplaceAll(samlDirectory.SignatureAlgorithm, "-", ""))
+}
+
+// setResponseChecks stores the three checks that Guardrails makes on a sign-in response. A directory that has never had
+// one set may return null, which is the same as off.
+func setResponseChecks(d *schema.ResourceData, samlDirectory *apiClient.SamlDirectory) {
+	on := func(v *bool) bool { return v != nil && *v }
+	d.Set("required_signed_authentication_response", on(samlDirectory.RequiredSignedAuthenticationResponse))
+	d.Set("required_signed_assertion_response", on(samlDirectory.RequiredSignedAssertionResponse))
+	d.Set("strict_audience_validation", on(samlDirectory.StrictAudienceValidation))
 }
 
 func validateSignRequests(v interface{}, k string) ([]string, []error) {

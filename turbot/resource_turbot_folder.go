@@ -79,13 +79,11 @@ func resourceTurbotFolderCreate(d *schema.ResourceData, meta interface{}) error 
 		return err
 	}
 
-	// set parent_akas property by loading resource and fetching the akas
-	if err := storeAkas(folder.Turbot.ParentId, "parent_akas", d, meta); err != nil {
-		return err
-	}
-
-	// assign the id
+	// assign the id first: the folder exists in Guardrails now, so a failure below must not leave it out of state
 	d.SetId(folder.Turbot.Id)
+	// set parent_akas property by loading resource and fetching the akas
+	storeAkasOfNewObject(folder.Turbot.ParentId, "parent_akas", d, meta)
+
 	// set FolderProperties the way we get in Read query
 	d.Set("parent", folder.Parent)
 	d.Set("title", folder.Title)
@@ -100,6 +98,10 @@ func resourceTurbotFolderUpdate(d *schema.ResourceData, meta interface{}) error 
 	input := mapFromResourceData(d, folderInputProperties)
 	input["data"] = mapFromResourceData(d, folderDataProperties)
 	input["id"] = d.Id()
+	// Guardrails merges tags, so a tag that was dropped goes as null. It keeps the akas an update leaves out, so
+	// removing them all sends an empty list.
+	setMergedTags(d, input)
+	clearedList(d, input, "akas")
 
 	folder, err := client.UpdateFolder(input)
 	if err != nil {
