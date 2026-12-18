@@ -40,7 +40,7 @@
         ]
       },
       {
-        "what": "what a release is built with: the goreleaser config, whose hooks run in the release build, and the Registry manifest it ships",
+        "what": "what a release is built with: the goreleaser config, whose hooks run in the release job, and the Registry manifest",
         "paths": [".goreleaser.yml", "terraform-registry-manifest.json"]
       }
     ]
