@@ -1,3 +1,13 @@
+## [1.16.0] - 2026-12-22
+
+### What's new
+
+- `turbot_saml_directory` now has `required_signed_authentication_response`, `required_signed_assertion_response` and `strict_audience_validation`, which turn on the checks Guardrails makes on a sign-in response, and Terraform now notices when one is changed in the console. Leaving them out changes nothing. (#348)
+
+### Bug fixes
+
+- `turbot_profile` can be created and updated on Guardrails 5.61, and a profile and the directory deletes now use Guardrails' own mutations, which need Turbot/Owner where the generic ones asked for Turbot/Admin. A plan that changes a profile's `parent`, `profile_id` or held `external_id`, removes `picture`, or sets `middle_name`, `directory_pool_id` or `last_login_timestamp` to a value Guardrails does not hold is now an error. (#349)
+
 ## [1.15.0] - 2026-12-17
 
 ### Security
