@@ -422,6 +422,11 @@ type SamlDirectory struct {
 	AllowGroupSyncing      bool
 	AllowIdpInitiatedSso   bool
 	GroupFilter            string
+	// The three checks Guardrails makes on a sign-in response. A pointer, because a directory that has never had one
+	// set may return null.
+	RequiredSignedAuthenticationResponse *bool
+	RequiredSignedAssertionResponse      *bool
+	StrictAudienceValidation             *bool
 }
 
 // Google directory

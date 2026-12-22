@@ -160,7 +160,7 @@ func resourceTurbotLocalDirectoryUpdate(d *schema.ResourceData, meta interface{}
 func resourceTurbotLocalDirectoryDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteLocalDirectory(id)
 	if err != nil {
 		return err
 	}

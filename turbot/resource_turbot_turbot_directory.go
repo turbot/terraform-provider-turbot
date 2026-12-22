@@ -163,7 +163,7 @@ func resourceTurbotTurbotDirectoryImport(d *schema.ResourceData, meta interface{
 func resourceTurbotTurbotDirectoryDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteTurbotDirectory(id)
 	if err != nil {
 		return err
 	}

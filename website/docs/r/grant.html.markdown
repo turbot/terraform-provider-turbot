@@ -28,16 +28,23 @@ The above example creates a grant called `test_grant`. It is important to unders
 **Creating a profile and granting permission**
 
 ```hcl
-resource "turbot_profile" "test" {
+resource "turbot_local_directory" "test" {
   parent              = "tmod:@turbot/turbot#/"
+  title               = "Local directory"
+  profile_id_template = "{{profile.email}}"
+}
+
+# A profile is made in a directory, never at the Turbot root.
+resource "turbot_profile" "test" {
+  parent              = turbot_local_directory.test.id
   title               = "Snape"
   display_name        = "Severus Snape"
   email               = "severus.slytherin@hogwarts.com"
   given_name          = "Severus Snape"
   family_name         = "Snape"
-  directory_pool_id   = "snapeseverus"
   status              = "Active"
   profile_id          = "170759063660234"
+  external_id         = "170759063660234"
 }
 
 resource "turbot_grant" "test_grant" {

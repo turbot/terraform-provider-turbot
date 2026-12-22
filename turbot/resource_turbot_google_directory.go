@@ -205,7 +205,7 @@ func resourceTurbotGoogleDirectoryUpdate(d *schema.ResourceData, meta interface{
 func resourceTurbotGoogleDirectoryDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*apiClient.Client)
 	id := d.Id()
-	err := client.DeleteResource(id)
+	err := client.DeleteGoogleDirectory(id)
 	if err != nil {
 		return err
 	}

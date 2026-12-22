@@ -50,6 +50,10 @@ In addition to all the arguments above, the following attributes are exported:
 - `key_fingerprint` - Unique sequence of letters and numbers used to identify a key.
 - `id` - Unique identifier of the google directory.
 
+## Permissions
+
+Deleting the directory needs Turbot/Owner. The provider deletes a directory with Guardrails' own mutation for it, and the generic one it sent before asked for Turbot/Admin.
+
 ## Import
 
 Google Directory can be imported using the `id`. For example,

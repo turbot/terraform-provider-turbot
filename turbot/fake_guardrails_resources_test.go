@@ -29,6 +29,8 @@ func fakeMerge(obj map[string]interface{}, values interface{}) {
 // The caller holds f.mu.
 func (f *fakeGuardrails) storeSpecial(call fakeCall, obj, meta, input map[string]interface{}) bool {
 	switch call.Op {
+	case "createProfile", "updateProfile":
+		f.storeProfile(call, obj, meta, input)
 	case "createSmartFolder", "updateSmartFolder":
 		// A smart folder keeps its title in the turbot object and its filter as a list of one.
 		for key, value := range input {

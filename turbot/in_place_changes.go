@@ -16,6 +16,17 @@ import (
 // same change again. Nothing is replaced for the person: replacing a directory deletes it. A new resource, and one an
 // import has just read, plan as they always did, because the value is sent on create and read back.
 func refuseChangeInPlace(noun string, args ...string) schema.CustomizeDiffFunc {
+	return refuseChange(noun, false, args...)
+}
+
+// refuseChangeOnceHeld is refuseChangeInPlace for an argument Guardrails never returns, so that Terraform holds only what
+// it was given (the external id of a profile). A change from one value to another is refused. Setting it where Terraform
+// holds none, as after an import, is not: the plan shows it, the update sends nothing, and the value goes into state.
+func refuseChangeOnceHeld(noun string, args ...string) schema.CustomizeDiffFunc {
+	return refuseChange(noun, true, args...)
+}
+
+func refuseChange(noun string, allowFirstValue bool, args ...string) schema.CustomizeDiffFunc {
 	return func(d *schema.ResourceDiff, meta interface{}) error {
 		if d.Id() == "" {
 			return nil
@@ -29,12 +40,40 @@ func refuseChangeInPlace(noun string, args ...string) schema.CustomizeDiffFunc {
 			oldValue, newValue := d.GetChange(arg)
 			oldString, _ := oldValue.(string)
 			newString, _ := newValue.(string)
-			if oldString == newString || (arg == "parent" && parentNamedByAka(d, newString)) {
+			if oldString == newString || (arg == "parent" && parentNamedByAka(d, newString)) || (allowFirstValue && oldString == "") {
 				continue
 			}
 			return fmt.Errorf("%s cannot be changed on an existing %s: Guardrails has no way to update it (it is %q, and the "+
 				"configuration asks for %q). Change it back to %q, or delete the %s and create a new one with the new value. "+
 				"Nothing is replaced for you, because replacing it deletes it", arg, noun, oldString, newString, oldString, noun)
+		}
+		return nil
+	}
+}
+
+// refuseUnheldValues is a CustomizeDiff for the arguments only Guardrails sets (they are optional and computed, so
+// leaving them out plans no change). A configuration that gives one a value Guardrails does not hold is refused at plan
+// time, on a new resource and on an existing one: no mutation Guardrails offers can send it, so an apply would report
+// success, keep the old value and plan the same change again. A value equal to what Guardrails holds is no change.
+func refuseUnheldValues(noun string, args ...string) schema.CustomizeDiffFunc {
+	return func(d *schema.ResourceDiff, meta interface{}) error {
+		for _, arg := range args {
+			if !d.NewValueKnown(arg) {
+				continue
+			}
+			oldValue, newValue := d.GetChange(arg)
+			oldString, _ := oldValue.(string)
+			newString, _ := newValue.(string)
+			if newString == "" || newString == oldString {
+				continue
+			}
+			if d.Id() == "" {
+				return fmt.Errorf("%s cannot be set on a new %s: Guardrails fills it in itself and has no field to send it in. "+
+					"Remove %s from the configuration", arg, noun, arg)
+			}
+			return fmt.Errorf("%s cannot be changed on an existing %s: Guardrails fills it in itself and has no field to send "+
+				"it in (it holds %q, and the configuration asks for %q). Remove %s from the configuration, or set it to %q. "+
+				"Nothing is replaced for you, because replacing it deletes it", arg, noun, oldString, newString, arg, oldString)
 		}
 		return nil
 	}
@@ -57,6 +96,28 @@ func parentNamedByAka(d *schema.ResourceDiff, parent string) bool {
 func setBooleans(d *schema.ResourceData, input map[string]interface{}, args ...string) {
 	for _, arg := range args {
 		input[strcase.ToLowerCamel(arg)] = d.Get(arg).(bool)
+	}
+}
+
+// setConfiguredBooleans puts each of these Boolean arguments in a create input when the configuration sets it, false
+// included, and leaves it out when it does not. The argument is Optional and Computed with no default, so Guardrails
+// keeps what it holds for one that is left out.
+func setConfiguredBooleans(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		if value, set := d.GetOkExists(arg); set {
+			input[strcase.ToLowerCamel(arg)] = value.(bool)
+		}
+	}
+}
+
+// setChangedBooleans puts each of these Boolean arguments in an update input when the plan changes it, false included,
+// and leaves it out when it does not: Guardrails keeps what an update does not send, so an update of another argument
+// never turns off a check that someone turned on in the console.
+func setChangedBooleans(d *schema.ResourceData, input map[string]interface{}, args ...string) {
+	for _, arg := range args {
+		if d.HasChange(arg) {
+			input[strcase.ToLowerCamel(arg)] = d.Get(arg).(bool)
+		}
 	}
 }
 

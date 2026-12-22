@@ -74,6 +74,10 @@ In addition to all the arguments above, the following attributes are exported:
 - `status` - Status of the ldap directory, which defaults to `NEW`. Valid options are `ACTIVE`, `INACTIVE` and `NEW`.
 - `id` - Unique identifier of the ldap directory.
 
+## Permissions
+
+Deleting the directory needs Turbot/Owner. The provider deletes a directory with Guardrails' own mutation for it, and the generic one it sent before asked for Turbot/Admin.
+
 ## Import
 
 ldap Directories can be imported using the `id`. For example,

@@ -16,11 +16,11 @@ var profileProperties = []interface{}{
 	"lastLoginTimestamp",
 }
 
+// CreateProfile sends createProfile: Guardrails 5.61 refuses the generic createResource for a profile. The input is the
+// one of CreateProfileInput: the directory the profile is made in, its status and its names.
 func (client *Client) CreateProfile(input map[string]interface{}) (*Profile, error) {
-	query := createResourceMutation(profileProperties)
+	query := createProfileMutation(profileProperties)
 	responseData := &ProfileResponse{}
-	// set type in input data
-	input["type"] = "tmod:@turbot/turbot-iam#/resource/types/profile"
 	variables := map[string]interface{}{
 		"input": input,
 	}
@@ -44,8 +44,9 @@ func (client *Client) ReadProfile(id string) (*Profile, error) {
 	return &responseData.Resource, nil
 }
 
+// UpdateProfile sends updateProfile, the input of UpdateProfileInput: the id and the arguments to change.
 func (client *Client) UpdateProfile(input map[string]interface{}) (*Profile, error) {
-	query := updateResourceMutation(profileProperties)
+	query := updateProfileMutation(profileProperties)
 	responseData := &ProfileResponse{}
 	variables := map[string]interface{}{
 		"input": input,
@@ -55,4 +56,9 @@ func (client *Client) UpdateProfile(input map[string]interface{}) (*Profile, err
 		return nil, client.handleUpdateError(err, input, "profile")
 	}
 	return &responseData.Resource, nil
+}
+
+// DeleteProfile sends deleteProfile. It asks for Turbot/Owner, where the generic deleteResource asked for Turbot/Admin.
+func (client *Client) DeleteProfile(id string) error {
+	return client.deleteWithOwnMutation(deleteProfileMutation(), id, "profile")
 }

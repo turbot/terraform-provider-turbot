@@ -215,3 +215,34 @@ func (client *Client) AssignResourceResults(responseData interface{}, properties
 	return &resource, nil
 
 }
+
+// deleteWithOwnMutation sends one of the delete mutations of an identity resource (a profile or a directory). Each takes
+// an input of { id } and its answer is not used. noun names the resource in the error.
+func (client *Client) deleteWithOwnMutation(query, id, noun string) error {
+	var responseData interface{}
+	variables := map[string]interface{}{
+		"input": map[string]string{
+			"id": id,
+		},
+	}
+	if err := client.doRequest(query, variables, &responseData); err != nil {
+		return fmt.Errorf("error deleting %s: %s", noun, err.Error())
+	}
+	return nil
+}
+
+func (client *Client) DeleteGoogleDirectory(id string) error {
+	return client.deleteWithOwnMutation(deleteGoogleDirectoryMutation(), id, "google directory")
+}
+
+func (client *Client) DeleteLocalDirectory(id string) error {
+	return client.deleteWithOwnMutation(deleteLocalDirectoryMutation(), id, "local directory")
+}
+
+func (client *Client) DeleteSamlDirectory(id string) error {
+	return client.deleteWithOwnMutation(deleteSamlDirectoryMutation(), id, "saml directory")
+}
+
+func (client *Client) DeleteTurbotDirectory(id string) error {
+	return client.deleteWithOwnMutation(deleteTurbotDirectoryMutation(), id, "turbot directory")
+}
